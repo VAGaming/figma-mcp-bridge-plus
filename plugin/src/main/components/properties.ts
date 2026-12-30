@@ -4,6 +4,7 @@ import { getSceneNodeById } from "../figma/lookup";
 import { requireConfirm } from "../params";
 import type { OperationInput } from "../registry";
 import { serializePropertyDefinitions } from "./serialize";
+import { SETTLE_ATTEMPTS, settlePause } from "./settling";
 
 type AuthoredPropertyType = Extract<
   ComponentPropertyType,
@@ -34,7 +35,7 @@ const isBindableType = (type: ComponentPropertyType): type is BindablePropertyTy
   type in REFERENCE_FIELDS;
 
 /** Non-variant property keys carry a unique `#id` suffix, e.g. `Label#12:3`. */
-const displayName = (key: string) => key.replace(/#\d+:\d+$/, "");
+export const displayName = (key: string) => key.replace(/#\d+:\d+$/, "");
 
 /** Finds a property key by full key or display name. */
 export const resolvePropertyKey = (
@@ -197,15 +198,7 @@ const writeReference = (node: SceneNode, field: ReferenceField, key: string | nu
   return previous;
 };
 
-const LINK_ATTEMPTS = 50;
-const LINK_RETRY_MS = 100;
-
-/**
- * Around 0.3s after a component set is created, Figma sometimes hides its properties from the
- * variants for 0.6s, or up to 1.5s under load: their links read as empty and new ones are
- * refused. Waits that out.
- * https://forum.figma.com/report-a-problem-6/setcomponentpropertyreferences-fails-could-not-create-a-new-component-property-reference-41211
- */
+/** Links a layer, trying again while a new component set refuses links (see settling.ts). */
 const linkWhenReady = async (node: SceneNode, field: ReferenceField, key: string | null) => {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -213,8 +206,8 @@ const linkWhenReady = async (node: SceneNode, field: ReferenceField, key: string
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       const settling = message.includes("Could not create a new component property reference");
-      if (!settling || attempt === LINK_ATTEMPTS) throw error;
-      await new Promise((resolve) => setTimeout(resolve, LINK_RETRY_MS));
+      if (!settling || attempt === SETTLE_ATTEMPTS) throw error;
+      await settlePause();
     }
   }
 };

@@ -13,6 +13,8 @@ type FakeNode = {
 let nodes: Map<string, FakeNode>;
 let removed: string[];
 let nextId: number;
+/** How many more times instances list only their variant properties, as on a brand-new set. */
+let hiddenReads: number;
 
 const add = <T extends FakeNode>(node: T): T => {
   nodes.set(node.id, node);
@@ -45,6 +47,10 @@ const makeInstance = (main: ReturnType<typeof variantOf>) => {
           { type: "VARIANT", value },
         ])
       );
+      if (hiddenReads > 0) {
+        hiddenReads -= 1;
+        return variants;
+      }
       return { ...variants, ...properties };
     },
     getMainComponentAsync: async () => current,
@@ -99,6 +105,7 @@ beforeEach(() => {
   nodes = new Map();
   removed = [];
   nextId = 1;
+  hiddenReads = 0;
   buttonSet = add({
     id: "10:0",
     type: "COMPONENT_SET",
@@ -263,6 +270,68 @@ describe("set_instance_properties", () => {
         { error: "set_instance_properties: 40:0 is a FRAME, not an INSTANCE" },
       ],
     });
+  });
+});
+
+describe("instances of a component set Figma is still setting up", () => {
+  const realSetTimeout = globalThis.setTimeout;
+  let waits: number;
+
+  beforeEach(() => {
+    waits = 0;
+    // Skip the real waiting, but count it.
+    Object.assign(globalThis, {
+      setTimeout: (run: () => void) => {
+        waits += 1;
+        return realSetTimeout(run, 0);
+      },
+    });
+  });
+
+  afterEach(() => {
+    Object.assign(globalThis, { setTimeout: realSetTimeout });
+  });
+
+  test("create_instance waits for a property the set already defines", async () => {
+    hiddenReads = 3;
+    expect(
+      await createInstance({ nodeIds: ["10:0"], params: { properties: { Label: "Buy now" } } })
+    ).toMatchObject({ componentProperties: { "Label#1:0": { type: "TEXT", value: "Buy now" } } });
+    expect(removed).toEqual([]);
+  });
+
+  test("set_instance_properties waits too", async () => {
+    const instance = buttonVariants[0].createInstance();
+    hiddenReads = 3;
+    expect(
+      await setInstanceProperties({
+        nodeIds: [instance.id],
+        params: { properties: { "Label#1:0": "Buy now" } },
+      })
+    ).toMatchObject({ componentProperties: { "Label#1:0": { type: "TEXT", value: "Buy now" } } });
+  });
+
+  test("a property the set does not define is refused without waiting", async () => {
+    await expect(
+      createInstance({ nodeIds: ["10:0"], params: { properties: { Nope: "x" } } })
+    ).rejects.toThrow('has no property "Nope"');
+    expect(waits).toBe(0);
+  });
+
+  test("does not wait for properties that were not asked for", async () => {
+    Object.assign(buttonSet.componentPropertyDefinitions as object, {
+      "Unlisted#9:0": { type: "TEXT", defaultValue: "x" },
+    });
+    await createInstance({ nodeIds: ["10:0"], params: { properties: { Label: "Buy now" } } });
+    expect(waits).toBe(0);
+  });
+
+  test("gives up, leaving no instance behind, when the property never shows", async () => {
+    hiddenReads = Infinity;
+    await expect(
+      createInstance({ nodeIds: ["10:0"], params: { properties: { Label: "Buy now" } } })
+    ).rejects.toThrow('has no property "Label"');
+    expect(removed).toEqual(["I:1"]);
   });
 });
 

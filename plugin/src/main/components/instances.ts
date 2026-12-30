@@ -3,8 +3,9 @@ import { requireFigmaDesign } from "../figma/editor";
 import { getSceneNodeById } from "../figma/lookup";
 import { appendToParentIfProvided, positionNode } from "../figma/placement";
 import type { OperationInput } from "../registry";
-import { resolvePropertyKey } from "./properties";
+import { displayName, resolvePropertyKey } from "./properties";
 import { serializeComponentProperties } from "./serialize";
+import { SETTLE_ATTEMPTS, settlePause } from "./settling";
 import { variantAxes } from "./variants";
 
 type PropertyValues = Record<string, string | boolean>;
@@ -69,6 +70,18 @@ const resolveComponent = async (
   return node;
 };
 
+/** Waits for requested properties that `set` defines but its new instance hides (see settling.ts). */
+const waitForProperties = async (instance: InstanceNode, set: ComponentSetNode, refs: string[]) => {
+  const wanted = Object.keys(set.componentPropertyDefinitions).filter(
+    (key) => refs.includes(key) || refs.includes(displayName(key))
+  );
+  for (let attempt = 1; attempt < SETTLE_ATTEMPTS; attempt++) {
+    const listed = instance.componentProperties;
+    if (wanted.every((key) => key in listed)) return;
+    await settlePause();
+  }
+};
+
 /**
  * Maps display names to full property keys and checks each value against the property's
  * type, so `setProperties` only sees values Figma will accept.
@@ -78,8 +91,12 @@ const resolvePropertyValues = async (
   input: PropertyValues,
   toolName: string
 ): Promise<PropertyValues> => {
+  const mainComponent = await instance.getMainComponentAsync();
+  if (mainComponent?.parent?.type === "COMPONENT_SET") {
+    await waitForProperties(instance, mainComponent.parent, Object.keys(input));
+  }
   const current = instance.componentProperties;
-  const axes = variantAxesOf(await instance.getMainComponentAsync());
+  const axes = variantAxesOf(mainComponent);
   // A Map, so keys such as "toString" never collide with Object.prototype.
   const resolved = new Map<string, string | boolean>();
   for (const [ref, value] of Object.entries(input)) {
