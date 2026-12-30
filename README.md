@@ -354,8 +354,8 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 ```json
 {
   "figma-bridge": {
-    "command": "npx",
-    "args": ["-y", "@gethopp/figma-mcp-bridge"],
+    "command": "node",
+    "args": ["/path/to/figma-mcp-bridge-plus/server/dist/index.js"],
     "env": {
       "FIGMA_BRIDGE_ENABLE_RUN_SCRIPT": "1"
     }
@@ -380,7 +380,7 @@ This repo uses [Bun](https://bun.sh) as its package manager and script runner th
 #### 1. Clone this repository locally
 
 ```bash
-git clone git@github.com:gethopp/figma-mcp-bridge.git
+git clone https://github.com/VAGaming/figma-mcp-bridge-plus.git
 ```
 
 #### 2. Install root tooling
@@ -388,7 +388,7 @@ git clone git@github.com:gethopp/figma-mcp-bridge.git
 Install the root dependencies once. This runs Husky's `prepare` script, which installs the Git pre-commit hook that formats staged files with Prettier.
 
 ```bash
-cd figma-mcp-bridge && bun install
+cd figma-mcp-bridge-plus && bun install
 ```
 
 #### 3. Build the server
@@ -400,18 +400,22 @@ cd server && bun install && bun run build
 #### 4. Build the plugin
 
 ```bash
-cd plugin && bun install && bun run build
+cd ../plugin && bun install && bun run build
 ```
 
-#### 5. Add the MCP server to your favourite AI tool
+#### 5. Load the plugin in Figma
 
-For local development, add the following to your AI tool's MCP config:
+In the Figma desktop app, go to `Plugins > Development > Import plugin from manifest` and select `plugin/manifest.json` from your copy. Then run **MCP Bridge LOCAL + Components** in each file you want to work on.
+
+#### 6. Add the MCP server to your favourite AI tool
+
+Add the following to your AI tool's MCP config, with the full path to your copy (on Windows, write it with forward slashes), and restart the tool:
 
 ```json
 {
   "figma-bridge": {
     "command": "node",
-    "args": ["/path/to/figma-mcp-bridge/server/dist/index.js"]
+    "args": ["/path/to/figma-mcp-bridge-plus/server/dist/index.js"]
   }
 }
 ```
