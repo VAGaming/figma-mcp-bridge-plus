@@ -1,7 +1,7 @@
 # Figma MCP Bridge
 
 > [!IMPORTANT]
-> This is a fork of [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge), based on its v0.0.32, with seven more tools: `set_text_range_style`, `boolean_operation`, `detach_instance`, `list_components`, `bind_component_property`, `undo` and `save_version`. The `npx @gethopp/figma-mcp-bridge` package and the published plugin do not include them: build this repo and use the [Local development](#local-development) setup instead. The development plugin is named **MCP Bridge LOCAL + Components** so it can't be confused with the published one.
+> This is a fork of [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge), based on its v0.0.32, with eight more tools: `set_text_range_style`, `boolean_operation`, `detach_instance`, `list_components`, `bind_component_property`, `set_scroll_behavior`, `undo` and `save_version`. The `npx @gethopp/figma-mcp-bridge` package and the published plugin do not include them: build this repo and use the [Local development](#local-development) setup instead. The development plugin is named **MCP Bridge LOCAL + Components** so it can't be confused with the published one.
 
 [![Pairing with Hopp](https://gethopp.app/git/hopp-shield.svg?ref=hopp-repo)](https://gethopp.app)
 
@@ -276,7 +276,7 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 
 ### Prototyping
 
-**Works in:** `get_prototype_connections` and `trace_prototype_flow` are read-only and work in Figma Design and Dev Mode. `set_reactions` and `set_flow_starting_points` are Figma Design only. FigJam files have no prototypes, so all four return a clear error there.
+**Works in:** `get_prototype_connections` and `trace_prototype_flow` are read-only and work in Figma Design and Dev Mode. `set_reactions`, `set_flow_starting_points` and `set_scroll_behavior` are Figma Design only. FigJam files have no prototypes, so all five return a clear error there.
 
 | Tool                        | Description                                                             |
 | --------------------------- | ----------------------------------------------------------------------- |
@@ -284,12 +284,16 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 | `trace_prototype_flow`      | Trace prototype navigation between screens                              |
 | `set_reactions`             | Replace the prototype interactions on a node (e.g. on-click navigation) |
 | `set_flow_starting_points`  | Replace a page's prototype flow starting points                         |
+| `set_scroll_behavior`       | Make a frame's content scroll, or keep a layer in place while it does   |
 
 - Reactions are Figma's own trigger and action data, with destinations, variables, and modes resolved to names.
 - Flow edges list their enclosing branch `conditions` from outermost to innermost (`null` marks an else branch).
 - Observed `AFTER_TIMEOUT` values are in seconds (for example, `0.8` for 800 ms).
 - `set_reactions` replaces every reaction on one node with the given list (`[]` clears them) and returns `previousReactions` so the old set can be restored. Each reaction needs a `trigger` (or `null`) and at least one action. `NODE` actions are checked in full: `navigation` defaults to `NAVIGATE`, `transition` to `null` (instant), a transition's `easing` to `EASE_OUT` (a bare name such as `"EASE_OUT"` is accepted) and its `duration` to `0.3` seconds, and directional transitions get `matchLayers: false`. Destinations must exist, and `CHANGE_TO` (variant interactions such as hover states) must point at a variant. Reactions read with `get_prototype_connections` can be passed back as they are; the resolved names are dropped before writing. Figma validates the other action types.
 - `set_flow_starting_points` replaces the flows on `pageId` (default: the current page) with a list of `{ nodeId, name }`; `[]` removes them all. Each frame must sit at the top level of the page or inside sections only. The response includes `previousFlows`.
+- `set_scroll_behavior` accepts `nodeId` or `nodeIds`. `overflow` (`HORIZONTAL`, `VERTICAL`, `BOTH` or `NONE`) lets the content of a frame or component scroll inside it; the content has to be larger than the frame. `fixed: true` keeps a layer, such as a header or tab bar, in place while the frame directly around it scrolls. Instances take both from their main component, and Figma gives plugins no sticky position.
+- Figma only keeps the top layers of a frame in place, and only outside its auto layout. A fixed layer therefore moves above the scrolling ones, and in auto layout padding takes its place; the change is refused if other layers would still move. A layer beyond the frame's edge moves inside it, and one in the lower half is pinned to the bottom, since a device shorter than the frame would not show it otherwise. A frame scrolls to the end of its layers, not of its padding, so the response warns when a bottom bar covers the end of the content.
+- `get_node` reports both settings as `scroll`. Layers added to a frame later go under its fixed ones, and turning on auto layout releases them.
 
 ### FigJam boards
 

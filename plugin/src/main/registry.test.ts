@@ -71,6 +71,7 @@ const WRITE_TOOLS = new Set([
   "set_node_properties",
   "set_node_visibility",
   "set_reactions",
+  "set_scroll_behavior",
   "set_solid_fill",
   "set_stroke_properties",
   "set_text_content",

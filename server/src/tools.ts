@@ -74,6 +74,7 @@ import {
   createVariantMatrixInput,
   setFlowStartingPointsInput,
   setLayoutSizingShape,
+  setScrollBehaviorShape,
   clearPaintsShape,
   setImageFillShape,
   toolInputSchemas,
@@ -737,6 +738,19 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       return renderResponse(() =>
         node.sendWithParams("set_flow_starting_points", undefined, params, fileKey)
       );
+    }
+  );
+
+  server.tool(
+    "set_scroll_behavior",
+    "Set what scrolls and what stays in place when a prototype is played. overflow sets which way a frame's own content scrolls inside it (HORIZONTAL, VERTICAL, BOTH or NONE); a top-level screen taller than the device scrolls without it. fixed: true keeps a layer, such as a header or tab bar, in place while the frame directly around it scrolls; false lets it scroll again. A fixed layer moves above the scrolling ones, and in the lower half of its frame it is pinned to the bottom. In auto layout it leaves the layout, with padding in its place so that nothing else moves; turning on auto layout later releases it. Figma has no sticky position for plugins. Supports nodeId or nodeIds with per-node errors; returns previous and applied values. Available in Figma Design, not FigJam or Dev Mode.",
+    setScrollBehaviorShape.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.set_scroll_behavior, args);
+      if (!parsed.success) return parsed.error;
+      const { nodeId, nodeIds, fileKey, ...params } = parsed.data;
+      const ids = nodeIds ?? (nodeId !== undefined ? [nodeId] : []);
+      return renderResponse(() => node.sendWithParams("set_scroll_behavior", ids, params, fileKey));
     }
   );
 

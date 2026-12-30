@@ -347,6 +347,26 @@ describe("detach_instance", () => {
     });
   });
 
+  // Figma drops both when it swaps the instance for a frame.
+  test("keeps layers fixed while scrolling, inside the instance and the instance itself", async () => {
+    const screen = add({ id: "50:0", type: "FRAME", name: "Screen", numberOfFixedChildren: 1 });
+    const instance = buttonVariants[0].createInstance();
+    const detach = instance.detachInstance.bind(instance);
+    Object.assign(instance, {
+      parent: screen,
+      numberOfFixedChildren: 2,
+      detachInstance: () => {
+        screen.numberOfFixedChildren = 0;
+        return Object.assign(detach(), { numberOfFixedChildren: 0 });
+      },
+    });
+    const { nodeId } = (await detachInstance({ nodeIds: [instance.id], params: {} })) as {
+      nodeId: string;
+    };
+    expect(nodes.get(nodeId)).toMatchObject({ numberOfFixedChildren: 2 });
+    expect(screen.numberOfFixedChildren).toBe(1);
+  });
+
   test("detaches the instances in a batch and reports the other nodes", async () => {
     const first = buttonVariants[0].createInstance();
     const second = buttonVariants[2].createInstance();

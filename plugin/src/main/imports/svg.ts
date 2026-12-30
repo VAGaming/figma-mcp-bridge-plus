@@ -1,5 +1,5 @@
 import { getParentNodeById } from "../figma/lookup";
-import { positionNode, resizeNodeIfSupported } from "../figma/placement";
+import { addOnTop, positionNode, resizeNodeIfSupported } from "../figma/placement";
 import type { OperationInput } from "../registry";
 
 export const createSvg = async ({ params }: OperationInput<"create_svg">) => {
@@ -20,7 +20,7 @@ export const createSvg = async ({ params }: OperationInput<"create_svg">) => {
     }
 
     resizeNodeIfSupported(node, params.width, params.height);
-    parent?.appendChild(node);
+    if (parent) addOnTop(parent, node);
     positionNode(node, params.x, params.y);
   } catch (error) {
     node.remove();

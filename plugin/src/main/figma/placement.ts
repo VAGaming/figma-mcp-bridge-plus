@@ -42,6 +42,36 @@ export const placeAfterSource = (source: SceneNode, copy: SceneNode, toolName: s
   }
 };
 
+/** How many layers of `node` stay in place while a prototype scrolls. */
+export const fixedCount = (node: BaseNode | null): number =>
+  node !== null && "numberOfFixedChildren" in node ? node.numberOfFixedChildren : 0;
+
+/** Those layers: always the top ones. */
+export const fixedLayers = (parent: BaseNode & ChildrenMixin): readonly SceneNode[] => {
+  const children: readonly SceneNode[] = parent.children;
+  return children.slice(children.length - fixedCount(parent));
+};
+
+/**
+ * Where `nodes` go to be on top of `parent` but under its fixed layers; undefined is the very top.
+ * Above a fixed layer Figma fixes the new one too, or, in auto layout, lets go of the fixed ones.
+ */
+export const indexUnderFixed = (
+  parent: BaseNode & ChildrenMixin,
+  nodes: readonly SceneNode[]
+): number | undefined => {
+  if (fixedCount(parent) === 0) return undefined;
+  const fixed = fixedLayers(parent);
+  if (nodes.every((node) => fixed.includes(node))) return undefined;
+  return parent.children.length - fixed.length;
+};
+
+export const addOnTop = (parent: BaseNode & ChildrenMixin, node: SceneNode): void => {
+  const index = indexUnderFixed(parent, [node]);
+  if (index === undefined) parent.appendChild(node);
+  else parent.insertChild(index, node);
+};
+
 export const appendToParentIfProvided = async (
   node: SceneNode,
   parentId: unknown
@@ -49,6 +79,5 @@ export const appendToParentIfProvided = async (
   if (typeof parentId !== "string") {
     return;
   }
-  const parent = await getParentNodeById(parentId);
-  parent.appendChild(node);
+  addOnTop(await getParentNodeById(parentId), node);
 };

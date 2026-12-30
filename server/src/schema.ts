@@ -1807,6 +1807,21 @@ export const setFlowStartingPointsInput = z.object({
   fileKey: fileKeyField,
 });
 
+export const setScrollBehaviorShape = z.object({
+  ...nodeTargetShape,
+  overflow: z
+    .enum(["NONE", "HORIZONTAL", "VERTICAL", "BOTH"])
+    .optional()
+    .describe("Which way a frame's content scrolls inside it; the content must be larger than it"),
+  fixed: z
+    .boolean()
+    .optional()
+    .describe(
+      "true keeps the layer in place while the frame directly around it scrolls; false lets it scroll again"
+    ),
+  fileKey: fileKeyField,
+});
+
 const layoutSizing = z.enum(["FIXED", "HUG", "FILL"]);
 
 export const setLayoutSizingShape = z.object({
@@ -2404,6 +2419,12 @@ export const toolInputSchemas = {
 
   set_flow_starting_points: setFlowStartingPointsInput,
 
+  set_scroll_behavior: setScrollBehaviorShape
+    .refine(hasNodeTarget, NODE_TARGET_REQUIRED)
+    .refine(
+      ({ overflow, fixed }) => overflow !== undefined || fixed !== undefined,
+      "Provide overflow, fixed or both"
+    ),
   set_layout_sizing: setLayoutSizingShape
     .refine(hasNodeTarget, NODE_TARGET_REQUIRED)
     .refine(
@@ -2616,6 +2637,7 @@ const rpcToArgs: Record<
   detach_instance: (nodeIds, params) => ({ nodeIds, ...params }),
   create_variant_matrix: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
   set_flow_starting_points: (_nodeIds, params) => ({ ...params }),
+  set_scroll_behavior: (nodeIds, params) => ({ nodeIds, ...params }),
   set_layout_sizing: (nodeIds, params) => ({ nodeIds, ...params }),
   clear_paints: (nodeIds, params) => ({ nodeIds, ...params }),
   set_image_fill: (nodeIds, params) => ({ nodeIds, ...params }),

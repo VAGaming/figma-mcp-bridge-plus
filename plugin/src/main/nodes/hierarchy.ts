@@ -1,5 +1,6 @@
 import { requireFigmaDesign } from "../figma/editor";
 import { getParentNodeById, getSceneNodeById, supportsChildren } from "../figma/lookup";
+import { addOnTop, indexUnderFixed } from "../figma/placement";
 import type { OperationInput } from "../registry";
 
 export const reparentNodes = async ({ nodeIds, params }: OperationInput<"reparent_nodes">) => {
@@ -11,7 +12,7 @@ export const reparentNodes = async ({ nodeIds, params }: OperationInput<"reparen
 
   for (const nodeId of nodeIds) {
     const node = await getSceneNodeById(nodeId);
-    parent.appendChild(node);
+    addOnTop(parent, node);
     moved.push({
       nodeId: node.id,
       nodeName: node.name,
@@ -56,7 +57,7 @@ export const groupNodes = async ({ nodeIds, params }: OperationInput<"group_node
 
   const parent = await resolveWrapperParent(nodes, params.parentId, "group_nodes");
 
-  const group = figma.group(nodes, parent);
+  const group = figma.group(nodes, parent, indexUnderFixed(parent, nodes));
   if (params.name !== undefined) {
     group.name = params.name;
   }
@@ -110,7 +111,8 @@ export const booleanOperation = async ({
 
   const nodes = await Promise.all(nodeIds.map((nodeId) => getSceneNodeById(nodeId)));
   const parent = await resolveWrapperParent(nodes, params.parentId, toolName);
-  const result = figma[BOOLEAN_METHODS[params.operation]](nodes, parent);
+  const index = indexUnderFixed(parent, nodes);
+  const result = figma[BOOLEAN_METHODS[params.operation]](nodes, parent, index);
   // The plugin API leaves the result grey. Figma's own commands use the look of the top layer, or
   // of the lowest one for Subtract: https://help.figma.com/hc/en-us/articles/360039957534
   // Children are in stacking order, lowest first, whatever order the ids came in.

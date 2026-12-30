@@ -2,6 +2,7 @@ import { serializeEffects } from "../appearance/effects";
 import type { SerializedEffect } from "../appearance/effects";
 import { serializePaints } from "../appearance/paints";
 import type { SerializedPaint } from "../appearance/paints";
+import { fixedLayers } from "../figma/placement";
 import {
   serializeComponentProperties,
   serializePropertyDefinitions,
@@ -80,6 +81,8 @@ export type SerializedNode = {
   name: string;
   type: string;
   bounds?: SerializedBounds;
+  /** How the frame scrolls in a prototype, and the children that stay in place. */
+  scroll?: { overflow: string; fixedChildIds?: string[] };
   characters?: string;
   styles?: SerializedStyles;
   description?: string;
@@ -422,6 +425,14 @@ const serializeStyles = (node: SerializableNode): SerializedStyles => {
   return styles;
 };
 
+const serializeScroll = (node: SerializableNode): Pick<SerializedNode, "scroll"> => {
+  if (!("overflowDirection" in node)) return {};
+  const overflow = node.overflowDirection;
+  const fixedChildIds = fixedLayers(node).map(({ id }) => id);
+  if (overflow === "NONE" && fixedChildIds.length === 0) return {};
+  return { scroll: { overflow, ...(fixedChildIds.length > 0 && { fixedChildIds }) } };
+};
+
 /**
  * `serializeNode` is also called with the current page (get_document,
  * get_design_context), which shares the id/name/type/children surface it reads.
@@ -440,6 +451,7 @@ const serializeTree = async (
     type: node.type,
     bounds: getBounds(node),
     styles: { ...serializeStyles(node), ...(await serializeDesignSystemStyles(node, context)) },
+    ...serializeScroll(node),
     ...(await serializeComponentData(node)),
   };
 

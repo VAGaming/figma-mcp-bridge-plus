@@ -34,7 +34,7 @@ Pick the folder for the concept being changed, not for the node receiving it.
 | `document/`   | Tree serialization, node inspection, pages and file metadata, layout tree, screenshots |
 | `nodes/`      | Generic node creation, properties, visibility, duplication, hierarchy and deletion     |
 | `layout/`     | Constraints, auto layout, fit-to-content and arrangement                               |
-| `prototype/`  | Reading reactions and flows, and replacing reactions                                   |
+| `prototype/`  | Reactions, flows, and what scrolls or stays in place                                   |
 | `figjam/`     | FigJam-only nodes: stickies, shapes with text, connectors                              |
 | `motion/`     | Animation styles, keyframe tracks and timelines                                        |
 | `imports/`    | Images, SVG and html-figma layer trees                                                 |

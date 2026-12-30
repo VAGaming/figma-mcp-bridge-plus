@@ -241,6 +241,27 @@ describe("serializeNode", () => {
   });
 });
 
+describe("prototype scrolling", () => {
+  const bar = { id: "1:7", name: "Tab bar", type: "RECTANGLE", visible: true };
+  const screen = { ...card, children: [title, bar] };
+
+  test("reports which way a frame scrolls and which layers stay in place", async () => {
+    const scrolling = { ...screen, overflowDirection: "VERTICAL", numberOfFixedChildren: 1 };
+    expect(await serializeOnPage(scrolling)).toMatchObject({
+      scroll: { overflow: "VERTICAL", fixedChildIds: ["1:7"] },
+    });
+    expect(
+      await serializeOnPage({ ...screen, overflowDirection: "NONE", numberOfFixedChildren: 1 })
+    ).toMatchObject({ scroll: { overflow: "NONE", fixedChildIds: ["1:7"] } });
+  });
+
+  test("leaves it out for frames that neither scroll nor keep a layer in place", async () => {
+    const still = { ...screen, overflowDirection: "NONE", numberOfFixedChildren: 0 };
+    expect(await serializeOnPage(still)).not.toHaveProperty("scroll");
+    expect(await serializeOnPage(screen)).not.toHaveProperty("scroll");
+  });
+});
+
 describe("serializeWithDepth", () => {
   test("replaces children beyond the depth limit with a visible child count", async () => {
     installPage([card, sticky]);

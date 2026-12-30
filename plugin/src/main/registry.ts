@@ -31,6 +31,7 @@ import { setTimelineDuration } from "./motion/timelines";
 import { getPrototypeConnections, tracePrototypeFlow } from "./prototype/connections";
 import { setFlowStartingPoints } from "./prototype/flows";
 import { setReactions } from "./prototype/reactions";
+import { setScrollBehavior } from "./prototype/scrolling";
 import {
   alignToGrid,
   distributeHorizontally,
@@ -180,6 +181,7 @@ export const registry = {
   trace_prototype_flow: { access: "read", run: tracePrototypeFlow },
   set_reactions: { access: "write", run: setReactions },
   set_flow_starting_points: { access: "write", run: setFlowStartingPoints },
+  set_scroll_behavior: { access: "write", run: setScrollBehavior },
 
   // session
   get_selection: { access: "read", run: getSelection },

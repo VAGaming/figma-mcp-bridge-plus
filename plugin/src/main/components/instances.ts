@@ -1,7 +1,7 @@
 import { runBatch } from "../batch";
 import { requireFigmaDesign } from "../figma/editor";
 import { getSceneNodeById } from "../figma/lookup";
-import { appendToParentIfProvided, positionNode } from "../figma/placement";
+import { appendToParentIfProvided, fixedCount, positionNode } from "../figma/placement";
 import type { OperationInput } from "../registry";
 import { displayName, resolvePropertyKey } from "./properties";
 import { serializeComponentProperties } from "./serialize";
@@ -225,7 +225,18 @@ export const detachInstance = async ({ nodeIds }: OperationInput<"detach_instanc
       throw new Error(`${toolName}: ${nodeId} is a ${node.type}, not an INSTANCE`);
     }
     const mainComponent = await node.getMainComponentAsync();
+    const fixedInside = fixedCount(node);
+    const fixedAround = fixedCount(node.parent);
     const frame = node.detachInstance();
+    // Figma lets go of the layers that stay fixed, inside the instance and the instance itself.
+    for (const [holder, count] of [
+      [frame, fixedInside],
+      [frame.parent, fixedAround],
+    ] as const) {
+      if (holder && "numberOfFixedChildren" in holder && holder.numberOfFixedChildren !== count) {
+        holder.numberOfFixedChildren = count;
+      }
+    }
     return {
       previousNodeId: nodeId,
       previousMainComponentId: mainComponent?.id,
