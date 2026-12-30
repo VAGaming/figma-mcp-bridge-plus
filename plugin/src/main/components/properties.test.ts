@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   addComponentProperty,
+  bindComponentProperty,
   deleteComponentProperty,
   editComponentProperty,
   resolvePropertyKey,
@@ -248,6 +249,110 @@ describe("delete_component_property", () => {
       type: "BOOLEAN",
     });
     expect(buttonSet.definitions).toEqual({});
+  });
+});
+
+describe("bind_component_property", () => {
+  beforeEach(() => {
+    buttonSet.definitions.Type = { type: "VARIANT", defaultValue: "Primary" };
+    buttonSet.definitions["Label#7:0"] = { type: "TEXT", defaultValue: "Button" };
+    card.definitions["Title#1:0"] = { type: "TEXT", defaultValue: "x" };
+    card.definitions["Heading#2:0"] = { type: "TEXT", defaultValue: "y" };
+    card.definitions["Show#3:0"] = { type: "BOOLEAN", defaultValue: true };
+    Object.assign(nodes.get("20:1") ?? {}, {
+      componentPropertyReferences: { characters: "Title#1:0", visible: "Show#3:0" },
+    });
+  });
+
+  test("links a layer inside a variant to a property of the set", async () => {
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: "Label" },
+      })
+    ).toEqual({
+      nodeId: "10:2",
+      nodeName: "TEXT 10:2",
+      componentId: "10:0",
+      field: "characters",
+      previousKey: null,
+      propertyKey: "Label#7:0",
+    });
+    expect(nodes.get("10:2")?.componentPropertyReferences).toEqual({ characters: "Label#7:0" });
+  });
+
+  test("moves a field to another property and keeps the layer's other links", async () => {
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["20:1"],
+        params: { field: "characters", property: "Heading" },
+      })
+    ).toMatchObject({ previousKey: "Title#1:0", propertyKey: "Heading#2:0" });
+    expect(nodes.get("20:1")?.componentPropertyReferences).toEqual({
+      characters: "Heading#2:0",
+      visible: "Show#3:0",
+    });
+  });
+
+  test("unlinks only the given field when property is null", async () => {
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["20:1"],
+        params: { field: "characters", property: null },
+      })
+    ).toMatchObject({ previousKey: "Title#1:0", propertyKey: null });
+    expect(nodes.get("20:1")?.componentPropertyReferences).toEqual({ visible: "Show#3:0" });
+  });
+
+  test("refuses a property that drives a different field", async () => {
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["20:1"],
+        params: { field: "characters", property: "Show" },
+      })
+    ).rejects.toThrow(
+      'bind_component_property: "Show#3:0" is a BOOLEAN property, which drives visible, not characters'
+    );
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: "Type" },
+      })
+    ).rejects.toThrow('"Type" is a VARIANT property, which cannot drive a layer');
+  });
+
+  test("refuses a layer whose type cannot take the field", async () => {
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["10:4"],
+        params: { field: "characters", property: "Label" },
+      })
+    ).rejects.toThrow("a TEXT property drives text content, but 10:4 is a VECTOR");
+  });
+
+  test("refuses layers outside a component, reporting them per node in a batch", async () => {
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["40:1", "20:1"],
+        params: { field: "characters", property: "Heading" },
+      })
+    ).toMatchObject({
+      updatedCount: 1,
+      failedCount: 1,
+      results: [
+        { nodeId: "40:1", error: "bind_component_property: 40:1 is not inside a component" },
+        { nodeId: "20:1", propertyKey: "Heading#2:0" },
+      ],
+    });
+  });
+
+  test("fails when Figma does not confirm the change", async () => {
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["20:2"],
+        params: { field: "characters", property: "Title" },
+      })
+    ).rejects.toThrow("Figma did not confirm the characters reference on 20:2");
   });
 });
 

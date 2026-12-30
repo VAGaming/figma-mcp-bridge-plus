@@ -573,6 +573,23 @@ export const groupNodesInput = z.object({
   fileKey: fileKeyField,
 });
 
+export const booleanOperationInput = z.object({
+  nodeIds: z
+    .array(createFigmaNodeIdSchema())
+    .min(2)
+    .describe(
+      "Layers to combine, bottom layer first. Must share a common parent unless parentId is given."
+    ),
+  operation: z
+    .enum(["UNION", "SUBTRACT", "INTERSECT", "EXCLUDE"])
+    .describe("SUBTRACT cuts the upper layers out of the bottom one"),
+  parentId: createFigmaNodeIdSchema()
+    .optional()
+    .describe("Optional explicit parent. Defaults to the shared parent of the input nodes."),
+  name: z.string().optional().describe("Optional name for the result"),
+  fileKey: fileKeyField,
+});
+
 export const ungroupNodeInput = z.object({
   nodeId: createFigmaNodeIdSchema().describe(
     "Group or frame to ungroup. Children move up to its parent and the wrapper is removed."
@@ -1577,6 +1594,66 @@ export const applyStyleShape = z.object({
   fileKey: fileKeyField,
 });
 
+export const setTextRangeStyleShape = z.object({
+  ...nodeTargetShape,
+  start: z.number().int().min(0).optional().describe("First character to style (default 0)"),
+  end: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Character to stop before (default: the end of the text)"),
+  textStyleId: styleRef
+    .optional()
+    .describe(
+      "Local Text Style id or exact name to link to the range. Applied first, so the other fields override it. Figma Design only."
+    ),
+  fontFamily: textStyleFields.fontFamily.optional(),
+  fontStyle: textStyleFields.fontStyle.optional(),
+  fontSize: textStyleFields.fontSize.optional(),
+  lineHeightPx: z
+    .union([z.number().positive(), z.literal("AUTO")])
+    .optional()
+    .describe("Line height in pixels, or 'AUTO'"),
+  letterSpacingPx: textStyleFields.letterSpacingPx,
+  textCase: textStyleFields.textCase,
+  textDecoration: textStyleFields.textDecoration,
+  fillHex: createHexColorSchema().optional().describe("Text color as hex"),
+  fillOpacity: z.number().min(0).max(1).optional().describe("Text color opacity (default 1)"),
+  hyperlink: z
+    .string()
+    .url()
+    .nullable()
+    .optional()
+    .describe("URL to link the range to, or null to remove its link"),
+  fileKey: fileKeyField,
+});
+
+export const setTextRangeStyleInput = setTextRangeStyleShape
+  .refine(hasNodeTarget, NODE_TARGET_REQUIRED)
+  .superRefine((value, ctx) => {
+    const { nodeId: _id, nodeIds: _ids, start, end, fileKey: _fileKey, ...changes } = value;
+    if (start !== undefined && end !== undefined && start >= end) {
+      ctx.addIssue({ code: "custom", message: "start must be less than end" });
+    }
+    if (value.fillOpacity !== undefined && value.fillHex === undefined) {
+      ctx.addIssue({ code: "custom", message: "fillOpacity needs fillHex" });
+    }
+    if (Object.values(changes).every((change) => change === undefined)) {
+      ctx.addIssue({ code: "custom", message: "Pass at least one field to change" });
+    }
+  });
+
+export const listComponentsInput = z.object({
+  allPages: z
+    .boolean()
+    .optional()
+    .describe(
+      "Scan every page instead of only the current one (default false). Slower in large files."
+    ),
+  fileKey: fileKeyField,
+});
+
 const componentPropertyValue = z.union([z.string(), z.boolean()]);
 
 export const addComponentPropertyInput = z.object({
@@ -1636,6 +1713,19 @@ export const deleteComponentPropertyInput = z.object({
   fileKey: fileKeyField,
 });
 
+export const bindComponentPropertyShape = z.object({
+  ...nodeTargetShape,
+  field: z
+    .enum(["characters", "visible", "mainComponent"])
+    .describe(
+      "Layer field to link: characters (TEXT property), visible (BOOLEAN) or mainComponent (INSTANCE_SWAP, on a nested instance)"
+    ),
+  property: propertyRef
+    .nullable()
+    .describe("Property display name ('Label') or full key ('Label#12:3'), or null to unlink"),
+  fileKey: fileKeyField,
+});
+
 const instancePropertyValues = z
   .record(z.string(), componentPropertyValue)
   .describe(
@@ -1664,6 +1754,11 @@ export const setInstancePropertiesShape = z.object({
     (value) => Object.keys(value).length > 0,
     "properties needs at least one entry"
   ),
+  fileKey: fileKeyField,
+});
+
+export const detachInstanceShape = z.object({
+  ...nodeTargetShape,
   fileKey: fileKeyField,
 });
 
@@ -2037,6 +2132,8 @@ export const toolInputSchemas = {
 
   ungroup_node: ungroupNodeInput,
 
+  boolean_operation: booleanOperationInput,
+
   set_selection: setSelectionInput,
 
   scroll_and_zoom_into_view: scrollAndZoomIntoViewInput,
@@ -2266,7 +2363,13 @@ export const toolInputSchemas = {
 
   apply_effect_style: applyStyleShape.refine(hasNodeTarget, NODE_TARGET_REQUIRED),
 
+  set_text_range_style: setTextRangeStyleInput,
+
+  list_components: listComponentsInput,
+
   add_component_property: addComponentPropertyInput,
+
+  bind_component_property: bindComponentPropertyShape.refine(hasNodeTarget, NODE_TARGET_REQUIRED),
 
   edit_component_property: editComponentPropertyInput,
 
@@ -2275,6 +2378,8 @@ export const toolInputSchemas = {
   create_instance: createInstanceInput,
 
   set_instance_properties: setInstancePropertiesShape.refine(hasNodeTarget, NODE_TARGET_REQUIRED),
+
+  detach_instance: detachInstanceShape.refine(hasNodeTarget, NODE_TARGET_REQUIRED),
 
   create_variant_matrix: createVariantMatrixInput,
 
@@ -2450,6 +2555,7 @@ const rpcToArgs: Record<
   reparent_nodes: (nodeIds, params) => ({ nodeIds, ...params }),
   group_nodes: (nodeIds, params) => ({ nodeIds, ...params }),
   ungroup_node: (nodeIds, params) => ({ nodeId: nodeIds?.[0], ...params }),
+  boolean_operation: (nodeIds, params) => ({ nodeIds, ...params }),
   set_selection: (nodeIds, params) => ({ nodeIds, ...params }),
   scroll_and_zoom_into_view: (nodeIds, params) => ({ nodeIds, ...params }),
   delete_nodes: (nodeIds, params) => ({ nodeIds, ...params }),
@@ -2478,11 +2584,15 @@ const rpcToArgs: Record<
   delete_styles: (_nodeIds, params) => ({ ...params }),
   apply_text_style: (nodeIds, params) => ({ nodeIds, ...params }),
   apply_effect_style: (nodeIds, params) => ({ nodeIds, ...params }),
+  set_text_range_style: (nodeIds, params) => ({ nodeIds, ...params }),
+  list_components: (_nodeIds, params) => ({ ...params }),
   add_component_property: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
+  bind_component_property: (nodeIds, params) => ({ nodeIds, ...params }),
   edit_component_property: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
   delete_component_property: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
   create_instance: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
   set_instance_properties: (nodeIds, params) => ({ nodeIds, ...params }),
+  detach_instance: (nodeIds, params) => ({ nodeIds, ...params }),
   create_variant_matrix: (nodeIds, params) => ({ ...params, componentId: nodeIds?.[0] }),
   set_flow_starting_points: (_nodeIds, params) => ({ ...params }),
   set_layout_sizing: (nodeIds, params) => ({ nodeIds, ...params }),

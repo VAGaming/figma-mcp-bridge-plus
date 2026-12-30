@@ -1,5 +1,8 @@
 # Figma MCP Bridge
 
+> [!IMPORTANT]
+> This is a fork of [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge), based on its v0.0.32, with five more tools: `set_text_range_style`, `boolean_operation`, `detach_instance`, `list_components` and `bind_component_property`. The `npx @gethopp/figma-mcp-bridge` package and the published plugin do not include them: build this repo and use the [Local development](#local-development) setup instead. The development plugin is named **MCP Bridge LOCAL + Components** so it can't be confused with the published one.
+
 [![Pairing with Hopp](https://gethopp.app/git/hopp-shield.svg?ref=hopp-repo)](https://gethopp.app)
 
 - [Demo](#demo)
@@ -134,26 +137,30 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 | `reparent_nodes`        | Move nodes into another parent                                                                           |
 | `group_nodes`           | Wrap a list of nodes (sharing a parent) in a new group                                                   |
 | `ungroup_node`          | Ungroup a group or frame — children move up to its parent                                                |
+| `boolean_operation`     | Combine layers into one shape: union, subtract, intersect or exclude (Figma Design only)                 |
 | `delete_nodes`          | Delete nodes with explicit confirmation                                                                  |
 
 - `create_page` returns the new page's ID — pass it as `parentId` to `create_frame` / `create_text` / `create_shape` / `create_image` to author content on that page without switching the editor.
 - `set_node_properties` accepts either `nodeId` or a `nodeIds` array to apply the same property changes to several nodes in one call.
 - `duplicate_nodes` and `duplicate_with_offset` place each copy right after its original in the same parent, so the offset is in that parent's coordinates. Layers inside an instance cannot be duplicated; duplicate the instance instead.
+- `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). List the bottom layer first: `SUBTRACT` cuts the others out of it. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
 - `delete_nodes` is intentionally gated behind `confirm: true`.
 
 ### Text
 
 **Works in:** Figma Design and FigJam.
 
-| Tool                  | Description                                                                         |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `create_text`         | Create a new text node                                                              |
-| `set_text_content`    | Replace the contents of a text node (TEXT, FigJam sticky, or shape label)           |
-| `set_text_properties` | Patch font, size, alignment, auto-resize, color, and bounds on text nodes/sublayers |
+| Tool                   | Description                                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| `create_text`          | Create a new text node                                                                       |
+| `set_text_content`     | Replace the contents of a text node (TEXT, FigJam sticky, or shape label)                    |
+| `set_text_properties`  | Patch font, size, alignment, auto-resize, color, and bounds on text nodes/sublayers          |
+| `set_text_range_style` | Style part of a text layer: font, size, spacing, case, decoration, color, link or Text Style |
 
 - `set_text_content` / `set_text_properties` edit a TEXT node's content directly, or the text sublayer of a FigJam STICKY / SHAPE_WITH_TEXT node. Alignment and auto-resize are TEXT-node-only — they return a clear error on stickies and shapes (x/y/width/height still apply to the containing node).
 - Text edits automatically load the fonts currently used by the target text node before applying the new content.
 - New text nodes default to `Inter Regular` unless a font is provided.
+- `set_text_range_style` accepts `nodeId` or `nodeIds`. `start` (inclusive) and `end` (exclusive) count characters from 0 and default to the whole text. `textStyleId` takes a local Text Style ID or exact name (Figma Design only) and is applied first, so the other fields override it. `lineHeightPx` also accepts `"AUTO"`, and `hyperlink: null` removes a link. Every font is loaded before anything changes, a style name that differs only in spacing or case is matched and reported as `fontFallback`, and the response lists the range's styled segments before and after.
 
 ### Layout and arrangement
 
@@ -222,29 +229,35 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 - `set_variable_mode` takes `mode: null` to go back to inheriting the parent's mode.
 - `create_paint_style` takes exactly one of `solid` or `gradient`. Colors are a hex value or a COLOR `variable`; linear gradients accept a CSS-style `angle` (0 points up, 90 runs left to right) or Figma's `gradientTransform`. `create_text_style` loads the font first; if the exact style is missing, it uses a style of the same family that differs only in spacing or case and reports it as `fontFallback`, and otherwise lists the family's available styles. Style names must be unique; use `update_style` to change an existing one.
 - `update_style` rejects fields that do not belong to the style's type (for example `fontSize` on an effect style) and returns the previous values. `delete_styles` and `delete_variables` require `confirm: true`; nodes keep the last values but lose the link.
-- `apply_paint_style` accepts `nodeId` or `nodeIds`, a local `styleId` (ID from `get_styles` or exact name), and `target` (`fill` default, or `stroke`). It applies the native style (replacing paints on the selected target) and reports the linked ID; a batch reports successes and per-node errors. `apply_text_style` only accepts TEXT nodes, and `apply_effect_style` any node with effects. None of them import shared libraries or style individual text ranges.
+- `apply_paint_style` accepts `nodeId` or `nodeIds`, a local `styleId` (ID from `get_styles` or exact name), and `target` (`fill` default, or `stroke`). It applies the native style (replacing paints on the selected target) and reports the linked ID; a batch reports successes and per-node errors. `apply_text_style` only accepts TEXT nodes, and `apply_effect_style` any node with effects. None of them import shared libraries; to link a Text Style to part of a text, use `set_text_range_style`.
 - `get_node` and `get_design_context` report style links (`styles.fillStyleId`, `strokeStyleId`, `textStyleId`, `effectStyleId`, `gridStyleId`), variable bindings (`styles.boundVariables`), pinned modes (`styles.explicitVariableModes`), and component property references, for independent verification. An empty ID means unlinked; `mixed` means the property has mixed values across the node.
 
 ### Components
 
-**Works in:** Figma Design only.
+**Works in:** Figma Design only, except `list_components`, which is read-only and also works in Dev Mode.
 
-| Tool                         | Description                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------------- |
-| `create_component_from_node` | Convert a frame (or other eligible node) into a Component in place            |
-| `combine_as_variants`        | Combine Components into a Component Set (Variants) and lay the variants out   |
-| `create_variant_matrix`      | Build every variant combination from one Component, laid out as a grid        |
-| `add_component_property`     | Add a text, boolean, instance-swap, or variant property and bind it to layers |
-| `edit_component_property`    | Rename a component property or change its default or preferred values         |
-| `delete_component_property`  | Delete a component property with explicit confirmation                        |
-| `create_instance`            | Place an instance of a Component or a chosen variant, with property values    |
-| `set_instance_properties`    | Set variant, text, boolean, and instance-swap values on instances             |
+| Tool                         | Description                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `create_component_from_node` | Convert a frame (or other eligible node) into a Component in place                         |
+| `list_components`            | List local components and component sets, with their variants (current page, or all pages) |
+| `combine_as_variants`        | Combine Components into a Component Set (Variants) and lay the variants out                |
+| `create_variant_matrix`      | Build every variant combination from one Component, laid out as a grid                     |
+| `add_component_property`     | Add a text, boolean, instance-swap, or variant property and bind it to layers              |
+| `bind_component_property`    | Link layers to an existing component property, or unlink them                              |
+| `edit_component_property`    | Rename a component property or change its default or preferred values                      |
+| `delete_component_property`  | Delete a component property with explicit confirmation                                     |
+| `create_instance`            | Place an instance of a Component or a chosen variant, with property values                 |
+| `set_instance_properties`    | Set variant, text, boolean, and instance-swap values on instances                          |
+| `detach_instance`            | Detach instances from their component, turning them into frames                            |
 
 - `create_component_from_node` converts one node in place and returns its new `nodeId` (the old ID no longer exists). An optional `name` such as `State=Hover` prepares it for `combine_as_variants`. It rejects nodes that are already components or component sets, or that sit inside a component, component set, or instance.
 - `combine_as_variants` takes 2+ `nodeIds` of components that are not already in a set and creates the set under `parentId` (default: the first component's parent). Figma stacks the variants at (0,0), so the tool lays them out in a `ROW` (default), `COLUMN` or `GRID` with `gap` (default 100) and 20 px padding, then resizes the set. `GRID` puts `columns` variants per row (default: the number of values of the first variant property). It returns the set ID and each variant's ID and position.
 - `create_variant_matrix` takes a standalone component and `axes` such as `{ "Type": ["Primary", "Secondary"], "State": ["Default", "Hover"] }` (up to 100 combinations). The component becomes the first variant and the others start as copies of it, laid out with the first property across and the rest down. If Figma rejects the set, the copies are removed and the component keeps its name.
 - Component properties live on the component set, so the property tools reject a variant and point to its set. Properties are referenced by display name (`Label`) or full key (`Label#12:3`). `add_component_property` can bind the new property to layers inside the component with `bindTo`: TEXT sets a text layer's characters, BOOLEAN its visibility, and INSTANCE_SWAP which component a nested instance shows. An INSTANCE_SWAP target must be an instance, so make a swappable icon its own component and place it with `create_instance` before converting the parent. Figma does not let a VARIANT property's default be edited (it is the top-left variant) or the property be deleted this way; `delete_component_property` requires `confirm: true`.
+- `list_components` reports each component's ID, key, page and variants; read one with `get_node` for its properties. Pages Figma cannot load are listed in `unreadablePages` instead of failing the call.
+- `bind_component_property` links a layer's `field` (`characters`, `visible` or `mainComponent`) to an existing property of the matching type, by display name or full key; `property: null` unlinks only that field. The property is looked up on the component around the layer, or on its set for a layer inside a variant.
 - `create_instance` uses a component set's default variant unless `variant` picks another, and accepts `properties`, `parentId`, `x`, `y`, and `name`. `set_instance_properties` accepts `nodeId` or `nodeIds`, reads each value back, and returns the previous properties.
+- `detach_instance` accepts `nodeId` or `nodeIds` and returns each frame's new ID with the component it came from. Detaching an instance nested inside another also detaches the outer one.
 
 ### Prototyping
 
@@ -339,7 +352,7 @@ With the current write surface, an agent can build a basic slide deck in a new e
 
 An agent can also build a small design system natively: variable collections with light and dark modes, tokens bound to spacing, radii, typography and colors, paint, text and effect styles, components with properties, full variant matrices, instances, and prototype flows.
 
-Not supported yet: per-segment text styling, vector boolean operations, and library (team) components, styles, and variables.
+Not supported yet: library (team) components, styles, and variables.
 
 ## Local development
 

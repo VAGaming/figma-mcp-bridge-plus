@@ -3,9 +3,11 @@ import { setEffects } from "./appearance/effects";
 import { clearPaints, setGradientFill, setSolidFill } from "./appearance/fills";
 import { setStrokeProperties } from "./appearance/strokes";
 import { createComponentFromNode } from "./components/fromNode";
-import { createInstance, setInstanceProperties } from "./components/instances";
+import { createInstance, detachInstance, setInstanceProperties } from "./components/instances";
+import { listComponents } from "./components/listComponents";
 import {
   addComponentProperty,
+  bindComponentProperty,
   deleteComponentProperty,
   editComponentProperty,
 } from "./components/properties";
@@ -41,7 +43,7 @@ import { setLayoutSizing } from "./layout/sizing";
 import { createFrame, createSection } from "./nodes/containers";
 import { deleteNodes } from "./nodes/deleteNodes";
 import { duplicateNodes, duplicateWithOffset } from "./nodes/duplicate";
-import { groupNodes, reparentNodes, ungroupNode } from "./nodes/hierarchy";
+import { booleanOperation, groupNodes, reparentNodes, ungroupNode } from "./nodes/hierarchy";
 import { setNodeProperties, setNodeVisibility } from "./nodes/properties";
 import { createShape } from "./nodes/shapes";
 import { runScript } from "./runScript";
@@ -60,6 +62,7 @@ import { getStyles } from "./styles/localStyles";
 import { setTextContent } from "./text/content";
 import { createText } from "./text/createText";
 import { setTextProperties } from "./text/properties";
+import { setTextRangeStyle } from "./text/rangeStyle";
 import {
   createVariableCollection,
   createVariables,
@@ -108,6 +111,7 @@ export const registry = {
   reparent_nodes: { access: "write", run: reparentNodes },
   group_nodes: { access: "write", run: groupNodes },
   ungroup_node: { access: "write", run: ungroupNode },
+  boolean_operation: { access: "write", run: booleanOperation },
   delete_nodes: { access: "write", run: deleteNodes },
 
   // layout
@@ -153,16 +157,20 @@ export const registry = {
   create_text: { access: "write", run: createText },
   set_text_content: { access: "write", run: setTextContent },
   set_text_properties: { access: "write", run: setTextProperties },
+  set_text_range_style: { access: "write", run: setTextRangeStyle },
 
   // components
+  list_components: { access: "read", run: listComponents },
   create_component_from_node: { access: "write", run: createComponentFromNode },
   combine_as_variants: { access: "write", run: combineAsVariants },
   create_variant_matrix: { access: "write", run: createVariantMatrix },
   add_component_property: { access: "write", run: addComponentProperty },
+  bind_component_property: { access: "write", run: bindComponentProperty },
   edit_component_property: { access: "write", run: editComponentProperty },
   delete_component_property: { access: "write", run: deleteComponentProperty },
   create_instance: { access: "write", run: createInstance },
   set_instance_properties: { access: "write", run: setInstanceProperties },
+  detach_instance: { access: "write", run: detachInstance },
 
   // prototype
   get_prototype_connections: { access: "read", run: getPrototypeConnections },

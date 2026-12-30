@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { createInstance, setInstanceProperties } from "./instances";
+import { createInstance, detachInstance, setInstanceProperties } from "./instances";
 
 type Property = { type: string; value: string | boolean };
 type FakeNode = {
@@ -64,6 +64,16 @@ const makeInstance = (main: ReturnType<typeof variantOf>) => {
     remove() {
       removed.push(instance.id);
       nodes.delete(instance.id);
+    },
+    // Figma swaps the instance for a frame with a new id in the same place.
+    detachInstance() {
+      nodes.delete(instance.id);
+      return add({
+        id: `F:${nextId++}`,
+        type: "FRAME",
+        name: instance.name,
+        parent: instance.parent,
+      });
     },
   });
   return instance;
@@ -253,5 +263,41 @@ describe("set_instance_properties", () => {
         { error: "set_instance_properties: 40:0 is a FRAME, not an INSTANCE" },
       ],
     });
+  });
+});
+
+describe("detach_instance", () => {
+  test("returns the new frame's id and the component it came from", async () => {
+    const instance = buttonVariants[1].createInstance();
+    expect(await detachInstance({ nodeIds: [instance.id], params: {} })).toEqual({
+      previousNodeId: "I:1",
+      previousMainComponentId: "10:2",
+      nodeId: "F:2",
+      nodeName: "Type=Primary, State=Hover",
+      parentId: "0:1",
+    });
+  });
+
+  test("detaches the instances in a batch and reports the other nodes", async () => {
+    const first = buttonVariants[0].createInstance();
+    const second = buttonVariants[2].createInstance();
+    expect(
+      await detachInstance({ nodeIds: [first.id, "40:0", second.id], params: {} })
+    ).toMatchObject({
+      updatedCount: 2,
+      failedCount: 1,
+      results: [
+        { previousNodeId: "I:1", nodeId: "F:3" },
+        { nodeId: "40:0", error: "detach_instance: 40:0 is a FRAME, not an INSTANCE" },
+        { previousNodeId: "I:2", nodeId: "F:4" },
+      ],
+    });
+  });
+
+  test("is only available in Figma Design", async () => {
+    Object.assign(globalThis, { figma: { editorType: "figjam" } });
+    await expect(detachInstance({ nodeIds: ["I:1"], params: {} })).rejects.toThrow(
+      "detach_instance is only available in Figma Design"
+    );
   });
 });

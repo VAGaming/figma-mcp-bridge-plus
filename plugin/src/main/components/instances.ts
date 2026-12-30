@@ -197,3 +197,24 @@ export const setInstanceProperties = async ({
     };
   });
 };
+
+export const detachInstance = async ({ nodeIds }: OperationInput<"detach_instance">) => {
+  const toolName = "detach_instance";
+  requireFigmaDesign(toolName);
+
+  return runBatch(toolName, nodeIds, async (nodeId) => {
+    const node = await getSceneNodeById(nodeId);
+    if (node.type !== "INSTANCE") {
+      throw new Error(`${toolName}: ${nodeId} is a ${node.type}, not an INSTANCE`);
+    }
+    const mainComponent = await node.getMainComponentAsync();
+    const frame = node.detachInstance();
+    return {
+      previousNodeId: nodeId,
+      previousMainComponentId: mainComponent?.id,
+      nodeId: frame.id,
+      nodeName: frame.name,
+      parentId: frame.parent?.id,
+    };
+  });
+};

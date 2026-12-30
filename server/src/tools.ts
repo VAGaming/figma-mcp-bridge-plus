@@ -39,6 +39,7 @@ import {
   scrollAndZoomIntoViewInput,
   groupNodesInput,
   ungroupNodeInput,
+  booleanOperationInput,
   setTextPropertiesShape,
   setTextPropertiesInput,
   createConnectorBase,
@@ -61,11 +62,15 @@ import {
   createEffectStyleShape,
   updateStyleShape,
   applyStyleShape,
+  setTextRangeStyleShape,
+  listComponentsInput,
   addComponentPropertyInput,
+  bindComponentPropertyShape,
   editComponentPropertyShape,
   deleteComponentPropertyInput,
   createInstanceInput,
   setInstancePropertiesShape,
+  detachInstanceShape,
   createVariantMatrixInput,
   setFlowStartingPointsInput,
   setLayoutSizingShape,
@@ -423,6 +428,21 @@ export function registerTools(server: McpServer, node: Node, port: number): void
   );
 
   server.tool(
+    "bind_component_property",
+    "Link layers inside a component to one of its existing properties, or unlink them with property: null. The characters field takes a TEXT property, visible a BOOLEAN and mainComponent an INSTANCE_SWAP. Properties are matched by display name or full key. To create a property and link it in one step, use add_component_property with bindTo. Supports nodeId or nodeIds and returns each layer's previous and new property key. Available in Figma Design, not FigJam or Dev Mode.",
+    bindComponentPropertyShape.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.bind_component_property, args);
+      if (!parsed.success) return parsed.error;
+      const { nodeId, nodeIds, fileKey, ...params } = parsed.data;
+      const ids = nodeIds ?? (nodeId !== undefined ? [nodeId] : []);
+      return renderResponse(() =>
+        node.sendWithParams("bind_component_property", ids, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
     "edit_component_property",
     "Rename a component property or change its default value or INSTANCE_SWAP preferred values. Reference the property by display name or full key. Figma does not allow changing a VARIANT property's default this way (it is the top-left variant). Returns the previous and new definition. Available in Figma Design, not FigJam or Dev Mode.",
     editComponentPropertyShape.shape,
@@ -476,6 +496,19 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       return renderResponse(() =>
         node.sendWithParams("set_instance_properties", ids, params, fileKey)
       );
+    }
+  );
+
+  server.tool(
+    "detach_instance",
+    "Detach instances from their component, turning each into a plain frame with a new node ID. Detaching an instance nested inside another also detaches the outer one. To change what an instance shows, prefer set_instance_properties. Supports nodeId or nodeIds and returns each new ID with the component it came from. Available in Figma Design, not FigJam or Dev Mode.",
+    detachInstanceShape.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.detach_instance, args);
+      if (!parsed.success) return parsed.error;
+      const { nodeId, nodeIds, fileKey, ...params } = parsed.data;
+      const ids = nodeIds ?? (nodeId !== undefined ? [nodeId] : []);
+      return renderResponse(() => node.sendWithParams("detach_instance", ids, params, fileKey));
     }
   );
 
@@ -664,6 +697,32 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       const { nodeId, nodeIds, fileKey, ...params } = parsed.data;
       const ids = nodeIds ?? (nodeId !== undefined ? [nodeId] : []);
       return renderResponse(() => node.sendWithParams("apply_effect_style", ids, params, fileKey));
+    }
+  );
+
+  server.tool(
+    "set_text_range_style",
+    "Style part of a text layer: the characters from start up to, but not including, end (counting from 0), or the whole text when both are omitted. Sets the font, size, line height, letter spacing, case, decoration, color or hyperlink, or links a local Text Style. Supports nodeId or nodeIds, on TEXT nodes and FigJam STICKY and SHAPE_WITH_TEXT text. Returns the range's styled segments before and after. Not available in Dev Mode.",
+    setTextRangeStyleShape.shape,
+    async (args): Promise<ToolResult> => {
+      const parsed = parseToolInput(toolInputSchemas.set_text_range_style, args);
+      if (!parsed.success) return parsed.error;
+      const { nodeId, nodeIds, fileKey, ...params } = parsed.data;
+      const ids = nodeIds ?? (nodeId !== undefined ? [nodeId] : []);
+      return renderResponse(() =>
+        node.sendWithParams("set_text_range_style", ids, params, fileKey)
+      );
+    }
+  );
+
+  server.tool(
+    "list_components",
+    "List the local components and component sets on the current page, or on every page with allPages: true. Each has its node ID, name, type, key and page, and component sets list their variants; use get_node on one for its properties. Library components are not included. Read-only. Available in Figma Design and Dev Mode, not FigJam.",
+    listComponentsInput.shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> => {
+      return renderResponse(() =>
+        node.sendWithParams("list_components", undefined, params, fileKey)
+      );
     }
   );
 
@@ -1080,6 +1139,17 @@ export function registerTools(server: McpServer, node: Node, port: number): void
     ungroupNodeInput.shape,
     async ({ nodeId, fileKey }): Promise<ToolResult> => {
       return renderResponse(() => node.send("ungroup_node", [nodeId], fileKey));
+    }
+  );
+
+  server.tool(
+    "boolean_operation",
+    "Combine layers into one shape with UNION, SUBTRACT, INTERSECT or EXCLUDE, like Figma's boolean groups. Nodes must share a common parent (or supply parentId explicitly). The layers stay editable as children of the result and keep their IDs. Returns the new node's ID. Available in Figma Design, not FigJam or Dev Mode.",
+    booleanOperationInput.shape,
+    async ({ nodeIds, fileKey, ...params }): Promise<ToolResult> => {
+      return renderResponse(() =>
+        node.sendWithParams("boolean_operation", nodeIds, params, fileKey)
+      );
     }
   );
 

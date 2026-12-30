@@ -1,3 +1,4 @@
+import { runBatch } from "../batch";
 import { requireFigmaDesign } from "../figma/editor";
 import { getSceneNodeById } from "../figma/lookup";
 import { requireConfirm } from "../params";
@@ -28,6 +29,9 @@ const REFERENCE_FIELDS: Record<BindablePropertyType, ReferenceField> = {
 
 const isAuthoredType = (value: unknown): value is AuthoredPropertyType =>
   AUTHORED_TYPES.some((type) => type === value);
+
+const isBindableType = (type: ComponentPropertyType): type is BindablePropertyType =>
+  type in REFERENCE_FIELDS;
 
 /** Non-variant property keys carry a unique `#id` suffix, e.g. `Label#12:3`. */
 const displayName = (key: string) => key.replace(/#\d+:\d+$/, "");
@@ -136,6 +140,25 @@ const isInside = (node: BaseNode, owner: PropertyOwner) => {
   return false;
 };
 
+/** `label` names the layer in errors, e.g. `bindTo 1:2`. */
+const requireBindableLayer = (
+  node: SceneNode,
+  type: BindablePropertyType,
+  label: string,
+  toolName: string
+) => {
+  if (type === "TEXT" && node.type !== "TEXT") {
+    throw new Error(
+      `${toolName}: a TEXT property drives text content, but ${label} is a ${node.type}`
+    );
+  }
+  if (type === "INSTANCE_SWAP" && node.type !== "INSTANCE") {
+    throw new Error(
+      `${toolName}: an INSTANCE_SWAP property swaps an instance, but ${label} is a ${node.type}. Make the icon a component with create_component_from_node while it is outside any component, place it with create_instance, and bind that instance.`
+    );
+  }
+};
+
 const resolveBindTargets = async (
   ids: string[] | undefined,
   type: AuthoredPropertyType,
@@ -153,28 +176,23 @@ const resolveBindTargets = async (
       if (!isInside(node, owner)) {
         throw new Error(`${toolName}: bindTo ${id} is not a layer inside ${describeOwner(owner)}`);
       }
-      if (type === "TEXT" && node.type !== "TEXT") {
-        throw new Error(
-          `${toolName}: a TEXT property drives text content, but bindTo ${id} is a ${node.type}`
-        );
-      }
-      if (type === "INSTANCE_SWAP" && node.type !== "INSTANCE") {
-        throw new Error(
-          `${toolName}: an INSTANCE_SWAP property swaps an instance, but bindTo ${id} is a ${node.type}. Make the icon a component with create_component_from_node while it is outside any component, place it with create_instance, and bind that instance.`
-        );
-      }
+      requireBindableLayer(node, type, `bindTo ${id}`, toolName);
       return { node, field };
     })
   );
 };
 
-const bindLayer = (node: SceneNode, field: ReferenceField, key: string) => {
-  const references = { ...node.componentPropertyReferences };
-  references[field] = key;
-  node.componentPropertyReferences = references;
-  if (node.componentPropertyReferences?.[field] !== key) {
+/** Links `field` to a property, or unlinks it when `key` is null; other fields keep their links. */
+const writeReference = (node: SceneNode, field: ReferenceField, key: string | null) => {
+  const { [field]: _previous, ...references } = { ...node.componentPropertyReferences };
+  node.componentPropertyReferences = key === null ? references : { ...references, [field]: key };
+  if ((node.componentPropertyReferences?.[field] ?? null) !== key) {
     throw new Error(`Figma did not confirm the ${field} reference on ${node.id}`);
   }
+};
+
+const bindLayer = (node: SceneNode, field: ReferenceField, key: string) => {
+  writeReference(node, field, key);
   return { nodeId: node.id, nodeName: node.name, field };
 };
 
@@ -304,4 +322,57 @@ export const deleteComponentProperty = async ({
   }
   owner.deleteComponentProperty(key);
   return { componentId: owner.id, componentName: owner.name, deletedKey: key, type };
+};
+
+/** Where a layer's properties are defined: the component set for a layer inside a variant. */
+const findPropertyOwner = (layer: SceneNode): PropertyOwner | null => {
+  for (let ancestor = layer.parent; ancestor; ancestor = ancestor.parent) {
+    if (ancestor.type === "COMPONENT_SET") return ancestor;
+    if (ancestor.type === "COMPONENT" && ancestor.parent?.type !== "COMPONENT_SET") return ancestor;
+  }
+  return null;
+};
+
+export const bindComponentProperty = async ({
+  nodeIds,
+  params,
+}: OperationInput<"bind_component_property">) => {
+  const toolName = "bind_component_property";
+  requireFigmaDesign(toolName);
+  const { field, property } = params;
+
+  const resolveKey = (node: SceneNode, owner: PropertyOwner, ref: string) => {
+    const definitions = owner.componentPropertyDefinitions;
+    const key = resolvePropertyKey(Object.keys(definitions), ref, toolName, describeOwner(owner));
+    const { type } = definitions[key];
+    if (!isBindableType(type)) {
+      throw new Error(`${toolName}: "${key}" is a ${type} property, which cannot drive a layer`);
+    }
+    if (REFERENCE_FIELDS[type] !== field) {
+      throw new Error(
+        `${toolName}: "${key}" is a ${type} property, which drives ${REFERENCE_FIELDS[type]}, not ${field}`
+      );
+    }
+    requireBindableLayer(node, type, node.id, toolName);
+    return key;
+  };
+
+  return runBatch(toolName, nodeIds, async (nodeId) => {
+    const node = await getSceneNodeById(nodeId);
+    const owner = findPropertyOwner(node);
+    if (!owner) {
+      throw new Error(`${toolName}: ${nodeId} is not inside a component`);
+    }
+    const propertyKey = property === null ? null : resolveKey(node, owner, property);
+    const previousKey = node.componentPropertyReferences?.[field] ?? null;
+    writeReference(node, field, propertyKey);
+    return {
+      nodeId: node.id,
+      nodeName: node.name,
+      componentId: owner.id,
+      field,
+      previousKey,
+      propertyKey,
+    };
+  });
 };
