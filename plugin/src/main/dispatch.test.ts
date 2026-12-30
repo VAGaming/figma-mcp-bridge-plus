@@ -6,11 +6,13 @@ const writeOperations = Object.entries(registry)
   .filter(([, operation]) => operation.access === "write" || operation.access === "history")
   .map(([name]) => name);
 
-const page = { id: "0:1", name: "Page 1", selection: [] as unknown[], on: () => {} };
+const page = { id: "0:1", name: "Page 1", selection: [] as unknown[] };
 const frame = { id: "1:2", name: "Card", type: "FRAME" };
 
 let recordedSteps = 0;
 
+// Without `on`: Bun shares modules between test files, and undo.ts watches the first `figma` that
+// has it, which must be the one in undo.test.ts.
 const installFigma = (editorType: string) =>
   Object.assign(globalThis, {
     figma: {
@@ -22,7 +24,6 @@ const installFigma = (editorType: string) =>
         setPluginData: () => {},
       },
       currentPage: page,
-      on: () => {},
       commitUndo: () => {
         recordedSteps += 1;
       },
