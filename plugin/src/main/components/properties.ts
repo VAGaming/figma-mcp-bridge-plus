@@ -182,17 +182,44 @@ const resolveBindTargets = async (
   );
 };
 
-/** Links `field` to a property, or unlinks it when `key` is null; other fields keep their links. */
+/**
+ * Links `field` to a property, or unlinks it when `key` is null; other fields keep their links.
+ * Returns the previous key.
+ */
 const writeReference = (node: SceneNode, field: ReferenceField, key: string | null) => {
-  const { [field]: _previous, ...references } = { ...node.componentPropertyReferences };
+  const { [field]: previous = null, ...references } = { ...node.componentPropertyReferences };
+  // Nothing visible to unlink also ends here: writing could erase links Figma is hiding (below).
+  if (previous === key) return previous;
   node.componentPropertyReferences = key === null ? references : { ...references, [field]: key };
   if ((node.componentPropertyReferences?.[field] ?? null) !== key) {
     throw new Error(`Figma did not confirm the ${field} reference on ${node.id}`);
   }
+  return previous;
 };
 
-const bindLayer = (node: SceneNode, field: ReferenceField, key: string) => {
-  writeReference(node, field, key);
+const LINK_ATTEMPTS = 20;
+const LINK_RETRY_MS = 100;
+
+/**
+ * Around 0.3s after a component set is created, Figma sometimes hides its properties from the
+ * variants for about 0.6s: their links read as empty and new ones are refused. Waits that out.
+ * https://forum.figma.com/report-a-problem-6/setcomponentpropertyreferences-fails-could-not-create-a-new-component-property-reference-41211
+ */
+const linkWhenReady = async (node: SceneNode, field: ReferenceField, key: string | null) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return writeReference(node, field, key);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const settling = message.includes("Could not create a new component property reference");
+      if (!settling || attempt === LINK_ATTEMPTS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, LINK_RETRY_MS));
+    }
+  }
+};
+
+const bindLayer = async (node: SceneNode, field: ReferenceField, key: string) => {
+  await linkWhenReady(node, field, key);
   return { nodeId: node.id, nodeName: node.name, field };
 };
 
@@ -229,6 +256,8 @@ export const addComponentProperty = async ({
     preferredValues ? { preferredValues } : undefined
   );
   try {
+    const boundLayers = [];
+    for (const { node, field } of targets) boundLayers.push(await bindLayer(node, field, key));
     return {
       componentId: owner.id,
       componentName: owner.name,
@@ -236,7 +265,7 @@ export const addComponentProperty = async ({
       name,
       type,
       definition: definitionOf(owner, key),
-      boundLayers: targets.map(({ node, field }) => bindLayer(node, field, key)),
+      boundLayers,
     };
   } catch (error) {
     if (type !== "VARIANT") owner.deleteComponentProperty(key);
@@ -364,8 +393,7 @@ export const bindComponentProperty = async ({
       throw new Error(`${toolName}: ${nodeId} is not inside a component`);
     }
     const propertyKey = property === null ? null : resolveKey(node, owner, property);
-    const previousKey = node.componentPropertyReferences?.[field] ?? null;
-    writeReference(node, field, propertyKey);
+    const previousKey = await linkWhenReady(node, field, propertyKey);
     return {
       nodeId: node.id,
       nodeName: node.name,

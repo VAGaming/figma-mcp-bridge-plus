@@ -356,6 +356,105 @@ describe("bind_component_property", () => {
   });
 });
 
+describe("linking layers of a component set Figma is still setting up", () => {
+  const REFUSED =
+    "in set_componentPropertyReferences: Could not create a new component property reference.";
+  const realSetTimeout = globalThis.setTimeout;
+
+  /**
+   * For about half a second after a set is created, Figma can hide its layers' links and refuse
+   * new ones, then bring the links back. Returns how many writes were tried.
+   */
+  const settleAfter = (id: string, refusals: number, links: Record<string, string>) => {
+    let current = links;
+    let writes = 0;
+    Object.defineProperty(nodes.get(id), "componentPropertyReferences", {
+      get: () => (writes < refusals ? {} : current),
+      set: (value: Record<string, string>) => {
+        writes += 1;
+        if (writes <= refusals) throw new Error(REFUSED);
+        current = value;
+      },
+    });
+    return () => writes;
+  };
+
+  beforeEach(() => {
+    buttonSet.definitions["Label#7:0"] = { type: "TEXT", defaultValue: "Button" };
+    buttonSet.definitions["Title#8:0"] = { type: "TEXT", defaultValue: "Title" };
+    // Skip the real waiting between attempts.
+    Object.assign(globalThis, { setTimeout: (run: () => void) => realSetTimeout(run, 0) });
+  });
+
+  afterEach(() => {
+    Object.assign(globalThis, { setTimeout: realSetTimeout });
+  });
+
+  test("bind_component_property waits, then keeps the links that were hidden", async () => {
+    settleAfter("10:2", 3, { characters: "Label#7:0", visible: "Show#9:0" });
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: "Title" },
+      })
+    ).toMatchObject({ previousKey: "Label#7:0", propertyKey: "Title#8:0" });
+    expect(nodes.get("10:2")?.componentPropertyReferences).toEqual({
+      characters: "Title#8:0",
+      visible: "Show#9:0",
+    });
+  });
+
+  test("add_component_property waits before linking bindTo layers", async () => {
+    settleAfter("10:2", 3, {});
+    expect(
+      await addComponentProperty({
+        nodeIds: ["10:0"],
+        params: { name: "Text", type: "TEXT", defaultValue: "x", bindTo: ["10:2"] },
+      })
+    ).toMatchObject({ propertyKey: "Text#1:0", boundLayers: [{ nodeId: "10:2" }] });
+    expect(nodes.get("10:2")?.componentPropertyReferences).toEqual({ characters: "Text#1:0" });
+  });
+
+  test("gives up with Figma's own message when it never settles", async () => {
+    settleAfter("10:2", Infinity, {});
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: "Title" },
+      })
+    ).rejects.toThrow(REFUSED);
+  });
+
+  test("does not retry a refusal that cannot pass", async () => {
+    let writes = 0;
+    Object.defineProperty(nodes.get("10:2"), "componentPropertyReferences", {
+      get: () => ({}),
+      set: () => {
+        writes += 1;
+        throw new Error("Cannot set component property references on instance sublayer");
+      },
+    });
+    await expect(
+      bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: "Title" },
+      })
+    ).rejects.toThrow("on instance sublayer");
+    expect(writes).toBe(1);
+  });
+
+  test("writes nothing when no link is visible to remove, as it could erase hidden ones", async () => {
+    const writes = settleAfter("10:2", 1, { visible: "Show#9:0" });
+    expect(
+      await bindComponentProperty({
+        nodeIds: ["10:2"],
+        params: { field: "characters", property: null },
+      })
+    ).toMatchObject({ previousKey: null, propertyKey: null });
+    expect(writes()).toBe(0);
+  });
+});
+
 test("resolvePropertyKey lists keys when a display name is ambiguous or missing", () => {
   const keys = ["Label#1:0", "Label#2:0", "Size"];
   expect(resolvePropertyKey(keys, "Size", "t", "X")).toBe("Size");
