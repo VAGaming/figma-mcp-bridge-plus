@@ -143,7 +143,7 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 - `create_page` returns the new page's ID — pass it as `parentId` to `create_frame` / `create_text` / `create_shape` / `create_image` to author content on that page without switching the editor.
 - `set_node_properties` accepts either `nodeId` or a `nodeIds` array to apply the same property changes to several nodes in one call.
 - `duplicate_nodes` and `duplicate_with_offset` place each copy right after its original in the same parent, so the offset is in that parent's coordinates. Layers inside an instance cannot be duplicated; duplicate the instance instead.
-- `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). `SUBTRACT` cuts the upper layers out of the lowest one, going by their stacking order on the canvas rather than the order of the ids. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
+- `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). `SUBTRACT` cuts the upper layers out of the lowest one, going by their stacking order on the canvas rather than the order of the ids. As in Figma, the result takes the fill, stroke and effects of the top layer, or of the lowest one for `SUBTRACT`. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
 - `delete_nodes` is intentionally gated behind `confirm: true`.
 
 ### Text

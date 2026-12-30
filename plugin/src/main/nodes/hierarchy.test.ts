@@ -9,7 +9,7 @@ type FakeNode = {
   booleanOperation?: string;
   children?: FakeNode[];
   appendChild?: () => void;
-};
+} & Record<string, unknown>;
 
 let nodes: Map<string, FakeNode>;
 
@@ -21,24 +21,72 @@ const add = (node: FakeNode): FakeNode => {
 const container = (id: string, name: string): FakeNode =>
   add({ id, type: "FRAME", name, parent: null, appendChild: () => {} });
 
-/** Wraps the layers in a new parent, as figma.group and the boolean operations do. */
+/**
+ * Wraps the layers in a new parent, as figma.group and the boolean operations do. Like Figma, it
+ * keeps them in stacking order (here: the order they were added), lowest first.
+ */
 const wrap =
   (type: string, name: string, extra: Partial<FakeNode> = {}) =>
-  (children: FakeNode[], parent: FakeNode) => {
+  (layers: FakeNode[], parent: FakeNode) => {
+    const order = [...nodes.keys()];
+    const children = [...layers].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
     const wrapper = add({ id: "90:0", type, name, parent, children, ...extra });
     for (const child of children) child.parent = wrapper;
     return wrapper;
   };
 
+const solid = (r: number, g: number, b: number) => [{ type: "SOLID", color: { r, g, b } }];
+const FIGMA_GREY = solid(0.85, 0.85, 0.85);
+
+/** Everything a layer passes on to a boolean result. */
+const look = (overrides: Record<string, unknown> = {}) => ({
+  fills: FIGMA_GREY,
+  fillStyleId: "",
+  strokes: [],
+  strokeStyleId: "",
+  strokeWeight: 1,
+  strokeAlign: "INSIDE",
+  strokeJoin: "MITER",
+  dashPattern: [],
+  effects: [],
+  effectStyleId: "",
+  ...overrides,
+});
+
 const booleanNode = (operation: string, name: string) =>
-  wrap("BOOLEAN_OPERATION", name, { booleanOperation: operation });
+  wrap("BOOLEAN_OPERATION", name, {
+    booleanOperation: operation,
+    ...look(),
+    async setFillStyleIdAsync(id: string) {
+      this.fillStyleId = id;
+    },
+    async setStrokeStyleIdAsync(id: string) {
+      this.strokeStyleId = id;
+    },
+    async setEffectStyleIdAsync(id: string) {
+      this.effectStyleId = id;
+    },
+  });
+
+const squareLook = look({ fills: solid(0.3, 0.27, 0.9), fillStyleId: "S:brand," });
+const circleLook = look({
+  fills: solid(0.96, 0.62, 0.04),
+  strokes: solid(0, 0, 0),
+  strokeStyleId: "S:outline,",
+  strokeWeight: 3,
+  strokeAlign: "OUTSIDE",
+  strokeJoin: "ROUND",
+  dashPattern: [4, 2],
+  effects: [{ type: "LAYER_BLUR", radius: 4 }],
+  effectStyleId: "S:soft,",
+});
 
 beforeEach(() => {
   nodes = new Map();
   const left = container("1:0", "Left");
   const right = container("2:0", "Right");
-  add({ id: "1:1", type: "RECTANGLE", name: "Square", parent: left });
-  add({ id: "1:2", type: "ELLIPSE", name: "Circle", parent: left });
+  add({ id: "1:1", type: "RECTANGLE", name: "Square", parent: left, ...squareLook });
+  add({ id: "1:2", type: "ELLIPSE", name: "Circle", parent: left, ...circleLook });
   add({ id: "2:1", type: "ELLIPSE", name: "Dot", parent: right });
   Object.assign(globalThis, {
     figma: {
@@ -97,6 +145,33 @@ describe("boolean_operation", () => {
       ).toMatchObject({ booleanOperation: operation });
     });
   }
+
+  // https://help.figma.com/hc/en-us/articles/360039957534
+  for (const operation of ["UNION", "INTERSECT", "EXCLUDE"] as const) {
+    test(`${operation} looks like the top layer, as in Figma`, async () => {
+      await booleanOperation({ nodeIds: ["1:2", "1:1"], params: { operation } });
+      expect(nodes.get("90:0")).toMatchObject(circleLook);
+    });
+  }
+
+  test("SUBTRACT looks like the lowest layer, whatever order the ids are in", async () => {
+    await booleanOperation({ nodeIds: ["1:2", "1:1"], params: { operation: "SUBTRACT" } });
+    expect(nodes.get("90:0")).toMatchObject(squareLook);
+  });
+
+  test("keeps Figma's default look where the layer has none or mixes several", async () => {
+    const left = nodes.get("1:0") ?? null;
+    add({ id: "1:3", type: "GROUP", name: "Icon", parent: left });
+    await booleanOperation({ nodeIds: ["1:1", "1:3"], params: { operation: "UNION" } });
+    expect(nodes.get("90:0")).toMatchObject(look());
+
+    const mixed = Symbol("mixed");
+    const text = look({ fills: mixed, fillStyleId: mixed, strokeWeight: mixed, strokeJoin: mixed });
+    add({ id: "1:4", type: "TEXT", name: "Label", parent: left, ...text });
+    add({ id: "1:5", type: "TEXT", name: "Label 2", parent: left, ...text });
+    await booleanOperation({ nodeIds: ["1:4", "1:5"], params: { operation: "UNION" } });
+    expect(nodes.get("90:0")).toMatchObject(look());
+  });
 
   test("names the result and puts it under parentId when given", async () => {
     expect(

@@ -1144,7 +1144,7 @@ export function registerTools(server: McpServer, node: Node, port: number): void
 
   server.tool(
     "boolean_operation",
-    "Combine layers into one shape with UNION, SUBTRACT, INTERSECT or EXCLUDE, like Figma's boolean groups. Nodes must share a common parent (or supply parentId explicitly). The layers stay editable as children of the result and keep their IDs. Returns the new node's ID. Available in Figma Design, not FigJam or Dev Mode.",
+    "Combine layers into one shape with UNION, SUBTRACT, INTERSECT or EXCLUDE, like Figma's boolean groups. Nodes must share a common parent (or supply parentId explicitly). The result takes the fill, stroke and effects of the top layer, or of the lowest one for SUBTRACT. The layers stay editable as children of the result and keep their IDs. Returns the new node's ID. Available in Figma Design, not FigJam or Dev Mode.",
     booleanOperationInput.shape,
     async ({ nodeIds, fileKey, ...params }): Promise<ToolResult> => {
       return renderResponse(() =>

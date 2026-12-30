@@ -197,12 +197,13 @@ const writeReference = (node: SceneNode, field: ReferenceField, key: string | nu
   return previous;
 };
 
-const LINK_ATTEMPTS = 20;
+const LINK_ATTEMPTS = 50;
 const LINK_RETRY_MS = 100;
 
 /**
  * Around 0.3s after a component set is created, Figma sometimes hides its properties from the
- * variants for about 0.6s: their links read as empty and new ones are refused. Waits that out.
+ * variants for 0.6s, or up to 1.5s under load: their links read as empty and new ones are
+ * refused. Waits that out.
  * https://forum.figma.com/report-a-problem-6/setcomponentpropertyreferences-fails-could-not-create-a-new-component-property-reference-41211
  */
 const linkWhenReady = async (node: SceneNode, field: ReferenceField, key: string | null) => {

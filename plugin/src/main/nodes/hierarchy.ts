@@ -76,6 +76,28 @@ const BOOLEAN_METHODS = {
   EXCLUDE: "exclude",
 } as const;
 
+/** Copies the fill, stroke and effects of a layer, with their style links. */
+const copyLook = async (source: SceneNode, result: BooleanOperationNode): Promise<void> => {
+  if ("fills" in source && typeof source.fills !== "symbol") {
+    result.fills = source.fills;
+    if (typeof source.fillStyleId === "string" && source.fillStyleId !== "") {
+      await result.setFillStyleIdAsync(source.fillStyleId);
+    }
+  }
+  if ("strokes" in source) {
+    result.strokes = source.strokes;
+    result.strokeAlign = source.strokeAlign;
+    result.dashPattern = source.dashPattern;
+    if (typeof source.strokeWeight !== "symbol") result.strokeWeight = source.strokeWeight;
+    if (typeof source.strokeJoin !== "symbol") result.strokeJoin = source.strokeJoin;
+    if (source.strokeStyleId !== "") await result.setStrokeStyleIdAsync(source.strokeStyleId);
+  }
+  if ("effects" in source) {
+    result.effects = source.effects;
+    if (source.effectStyleId !== "") await result.setEffectStyleIdAsync(source.effectStyleId);
+  }
+};
+
 export const booleanOperation = async ({
   nodeIds,
   params,
@@ -89,6 +111,11 @@ export const booleanOperation = async ({
   const nodes = await Promise.all(nodeIds.map((nodeId) => getSceneNodeById(nodeId)));
   const parent = await resolveWrapperParent(nodes, params.parentId, toolName);
   const result = figma[BOOLEAN_METHODS[params.operation]](nodes, parent);
+  // The plugin API leaves the result grey. Figma's own commands use the look of the top layer, or
+  // of the lowest one for Subtract: https://help.figma.com/hc/en-us/articles/360039957534
+  // Children are in stacking order, lowest first, whatever order the ids came in.
+  const { children } = result;
+  await copyLook(children[params.operation === "SUBTRACT" ? 0 : children.length - 1], result);
   if (params.name !== undefined) {
     result.name = params.name;
   }
