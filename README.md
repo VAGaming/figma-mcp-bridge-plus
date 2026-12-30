@@ -143,7 +143,7 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 - `create_page` returns the new page's ID — pass it as `parentId` to `create_frame` / `create_text` / `create_shape` / `create_image` to author content on that page without switching the editor.
 - `set_node_properties` accepts either `nodeId` or a `nodeIds` array to apply the same property changes to several nodes in one call.
 - `duplicate_nodes` and `duplicate_with_offset` place each copy right after its original in the same parent, so the offset is in that parent's coordinates. Layers inside an instance cannot be duplicated; duplicate the instance instead.
-- `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). List the bottom layer first: `SUBTRACT` cuts the others out of it. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
+- `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). `SUBTRACT` cuts the upper layers out of the lowest one, going by their stacking order on the canvas rather than the order of the ids. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
 - `delete_nodes` is intentionally gated behind `confirm: true`.
 
 ### Text
@@ -160,7 +160,7 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 - `set_text_content` / `set_text_properties` edit a TEXT node's content directly, or the text sublayer of a FigJam STICKY / SHAPE_WITH_TEXT node. Alignment and auto-resize are TEXT-node-only — they return a clear error on stickies and shapes (x/y/width/height still apply to the containing node).
 - Text edits automatically load the fonts currently used by the target text node before applying the new content.
 - New text nodes default to `Inter Regular` unless a font is provided.
-- `set_text_range_style` accepts `nodeId` or `nodeIds`. `start` (inclusive) and `end` (exclusive) count characters from 0 and default to the whole text. `textStyleId` takes a local Text Style ID or exact name (Figma Design only) and is applied first, so the other fields override it. `lineHeightPx` also accepts `"AUTO"`, and `hyperlink: null` removes a link. Every font is loaded before anything changes, a style name that differs only in spacing or case is matched and reported as `fontFallback`, and the response lists the range's styled segments before and after.
+- `set_text_range_style` accepts `nodeId` or `nodeIds`. `start` (inclusive) and `end` (exclusive) count characters from 0 and default to the whole text. `textStyleId` takes a local Text Style ID or exact name (Figma Design only) and is applied first, so the other fields override it. Overriding the font, size, line height, letter spacing or case makes Figma drop the style link; color, decoration and links keep it. `lineHeightPx` also accepts `"AUTO"`, and `hyperlink: null` removes a link. Every font is loaded before anything changes, a style name that differs only in spacing or case is matched and reported as `fontFallback`, and the response lists the range's styled segments before and after.
 
 ### Layout and arrangement
 

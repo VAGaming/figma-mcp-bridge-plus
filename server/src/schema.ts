@@ -578,11 +578,13 @@ export const booleanOperationInput = z.object({
     .array(createFigmaNodeIdSchema())
     .min(2)
     .describe(
-      "Layers to combine, bottom layer first. Must share a common parent unless parentId is given."
+      "Layers to combine, in any order. Must share a common parent unless parentId is given."
     ),
   operation: z
     .enum(["UNION", "SUBTRACT", "INTERSECT", "EXCLUDE"])
-    .describe("SUBTRACT cuts the upper layers out of the bottom one"),
+    .describe(
+      "SUBTRACT cuts the upper layers out of the lowest one, by their stacking order on the canvas"
+    ),
   parentId: createFigmaNodeIdSchema()
     .optional()
     .describe("Optional explicit parent. Defaults to the shared parent of the input nodes."),
@@ -1606,7 +1608,7 @@ export const setTextRangeStyleShape = z.object({
   textStyleId: styleRef
     .optional()
     .describe(
-      "Local Text Style id or exact name to link to the range. Applied first, so the other fields override it. Figma Design only."
+      "Local Text Style id or exact name to link to the range. Applied first, so the other fields override it; overriding the font, size, spacing or case makes Figma drop the style link. Figma Design only."
     ),
   fontFamily: textStyleFields.fontFamily.optional(),
   fontStyle: textStyleFields.fontStyle.optional(),
