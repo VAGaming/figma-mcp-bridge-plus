@@ -22,3 +22,9 @@ export const parseHexColor = (hex: string): RGB => {
     b: parseInt(expanded.slice(4, 6), 16) / 255,
   };
 };
+
+export const toHex = (color: RGB): string => {
+  const clamp = (value: number) => Math.min(255, Math.max(0, Math.round(value * 255)));
+  const [r, g, b] = [clamp(color.r), clamp(color.g), clamp(color.b)];
+  return `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
