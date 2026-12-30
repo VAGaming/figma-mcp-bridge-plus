@@ -8,6 +8,8 @@ const SERVER_ONLY_TOOLS = new Set(["save_screenshots"]);
 
 const SESSION_TOOLS = new Set(["scroll_and_zoom_into_view", "set_selection"]);
 
+const HISTORY_TOOLS = new Set(["save_version", "undo"]);
+
 const WRITE_TOOLS = new Set([
   "add_component_property",
   "align_to_grid",
@@ -86,13 +88,15 @@ const pluginTools = Object.keys(toolInputSchemas)
   .filter((name) => !SERVER_ONLY_TOOLS.has(name))
   .sort();
 
-const expectedAccess = (name: string): Access =>
-  WRITE_TOOLS.has(name) ? "write" : SESSION_TOOLS.has(name) ? "session" : "read";
+const expectedAccess = (name: string): Access => {
+  if (WRITE_TOOLS.has(name)) return "write";
+  if (HISTORY_TOOLS.has(name)) return "history";
+  return SESSION_TOOLS.has(name) ? "session" : "read";
+};
 
-test("the write and session lists only name server tools", () => {
-  expect([...WRITE_TOOLS, ...SESSION_TOOLS].filter((name) => !pluginTools.includes(name))).toEqual(
-    []
-  );
+test("the write, session and history lists only name server tools", () => {
+  const listed = [...WRITE_TOOLS, ...SESSION_TOOLS, ...HISTORY_TOOLS];
+  expect(listed.filter((name) => !pluginTools.includes(name))).toEqual([]);
 });
 
 test("registers exactly the plugin tools the server exposes", () => {

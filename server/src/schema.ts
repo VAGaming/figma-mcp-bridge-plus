@@ -2146,6 +2146,23 @@ export const toolInputSchemas = {
     fileKey: fileKeyField,
   }),
 
+  undo: z.object({
+    steps: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .optional()
+      .describe("How many of your latest write calls to take back, newest first (default 1)"),
+    fileKey: fileKeyField,
+  }),
+
+  save_version: z.object({
+    title: z.string().trim().min(1).describe("Name shown in the file's version history"),
+    description: z.string().optional().describe("Optional longer note"),
+    fileKey: fileKeyField,
+  }),
+
   run_script: z.object({
     code: z
       .string()
@@ -2561,6 +2578,8 @@ const rpcToArgs: Record<
   set_selection: (nodeIds, params) => ({ nodeIds, ...params }),
   scroll_and_zoom_into_view: (nodeIds, params) => ({ nodeIds, ...params }),
   delete_nodes: (nodeIds, params) => ({ nodeIds, ...params }),
+  undo: (_nodeIds, params) => ({ ...params }),
+  save_version: (_nodeIds, params) => ({ ...params }),
   run_script: (_nodeIds, params) => ({ ...params }),
   save_screenshots: (_nodeIds, params) => ({ ...params }),
   get_motion_styles: (_nodeIds, params) => ({ ...params }),

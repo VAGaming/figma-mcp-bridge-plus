@@ -19,6 +19,8 @@ import { getScreenshot } from "./document/screenshot";
 import { createConnector } from "./figjam/connectors";
 import { createShapeWithText } from "./figjam/shapesWithText";
 import { createSticky } from "./figjam/stickies";
+import { saveVersion } from "./history/saveVersion";
+import { undo } from "./history/undo";
 import { importHtmlLayers } from "./imports/htmlLayers";
 import { createImage, setImageFill } from "./imports/image";
 import { createSvg } from "./imports/svg";
@@ -76,9 +78,10 @@ import { getVariableDefs } from "./variables/collections";
 /**
  * - `read`: inspects the document; allowed everywhere.
  * - `session`: changes only the user's selection or viewport; allowed in Dev Mode.
- * - `write`: changes the document; blocked in Dev Mode.
+ * - `write`: changes the document; blocked in Dev Mode. Each request becomes one undo step.
+ * - `history`: undoes steps or saves versions; blocked in Dev Mode and never an undo step itself.
  */
-export type Access = "read" | "session" | "write";
+export type Access = "read" | "session" | "write" | "history";
 
 export type OperationInput<K extends PluginToolName> = {
   nodeIds: string[];
@@ -182,6 +185,10 @@ export const registry = {
   get_selection: { access: "read", run: getSelection },
   set_selection: { access: "session", run: setSelection },
   scroll_and_zoom_into_view: { access: "session", run: scrollAndZoomIntoView },
+
+  // history
+  undo: { access: "history", run: undo },
+  save_version: { access: "history", run: saveVersion },
 
   // figjam
   create_sticky: { access: "write", run: createSticky },

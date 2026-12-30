@@ -1,5 +1,6 @@
 import type { PluginResponse, ServerRequest } from "../shared/protocol";
 import { requireWritableEditor } from "./figma/editor";
+import { asUndoStep } from "./history/undo";
 import { isRecord } from "./params";
 import { isRequestType, registry } from "./registry";
 
@@ -14,7 +15,7 @@ export const dispatch = async (request: ServerRequest): Promise<PluginResponse> 
       throw new Error(`Unknown request type: ${type}`);
     }
     const operation = registry[type];
-    if (operation.access === "write") {
+    if (operation.access === "write" || operation.access === "history") {
       requireWritableEditor(type);
     }
     if (!isStringList(nodeIds) || !isRecord(params)) {
@@ -22,7 +23,8 @@ export const dispatch = async (request: ServerRequest): Promise<PluginResponse> 
     }
     // The server validates params against this tool's schema before sending them.
     const run = operation.run as (input: { nodeIds: string[]; params: unknown }) => unknown;
-    const data = await run({ nodeIds, params });
+    const execute = () => run({ nodeIds, params });
+    const data = await (operation.access === "write" ? asUndoStep(type, execute) : execute());
     return { type, requestId, data };
   } catch (error) {
     return { type, requestId, error: error instanceof Error ? error.message : String(error) };

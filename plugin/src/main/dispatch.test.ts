@@ -3,18 +3,31 @@ import { dispatch } from "./dispatch";
 import { registry } from "./registry";
 
 const writeOperations = Object.entries(registry)
-  .filter(([, operation]) => operation.access === "write")
+  .filter(([, operation]) => operation.access === "write" || operation.access === "history")
   .map(([name]) => name);
 
-const page = { id: "0:1", name: "Page 1", selection: [] as unknown[] };
+const page = { id: "0:1", name: "Page 1", selection: [] as unknown[], on: () => {} };
 const frame = { id: "1:2", name: "Card", type: "FRAME" };
+
+let recordedSteps = 0;
 
 const installFigma = (editorType: string) =>
   Object.assign(globalThis, {
     figma: {
       editorType,
-      root: { name: "Design file", children: [page] },
+      root: {
+        name: "Design file",
+        children: [page],
+        getPluginData: () => "",
+        setPluginData: () => {},
+      },
       currentPage: page,
+      on: () => {},
+      commitUndo: () => {
+        recordedSteps += 1;
+      },
+      triggerUndo: () => {},
+      createPage: () => ({ id: "0:2", name: "Page 2" }),
       getNodeByIdAsync: async (id: string) => (id === frame.id ? frame : null),
       variables: {
         getLocalVariableCollectionsAsync: async () => [],
@@ -26,6 +39,7 @@ const installFigma = (editorType: string) =>
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "figma");
   page.selection = [];
+  recordedSteps = 0;
 });
 
 describe("request dispatch", () => {
@@ -103,6 +117,21 @@ describe("request dispatch", () => {
       data: { selectedCount: 1, selectedIds: [frame.id] },
     });
     expect(page.selection).toEqual([frame]);
+  });
+
+  test("records only document writes as undo steps, never an undo itself", async () => {
+    installFigma("figma");
+    for (const [type, steps] of [
+      ["create_page", 1],
+      ["get_metadata", 0],
+      ["set_selection", 0],
+      ["undo", 0],
+    ] as const) {
+      recordedSteps = 0;
+      const nodeIds = type === "set_selection" ? [frame.id] : [];
+      expect(await dispatch({ type, requestId: type, nodeIds })).toMatchObject({ requestId: type });
+      expect([type, recordedSteps]).toEqual([type, steps]);
+    }
   });
 
   test("returns handler errors in the response envelope", async () => {

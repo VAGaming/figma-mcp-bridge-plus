@@ -13,7 +13,7 @@ Message shapes for both directions are defined once in [`src/shared/protocol.ts`
 
 1. The server sends `{ type: "get_variable_defs", requestId, nodeIds?, params? }` over the WebSocket. [`App.tsx`](src/ui/App.tsx) posts it to the sandbox as a `server-request` message.
 2. [`code.ts`](src/main/code.ts) hands the payload to `dispatch`.
-3. [`dispatch.ts`](src/main/dispatch.ts) looks the name up in the registry, rejects unknown names, blocks `write` operations in Dev Mode, checks that `nodeIds` is a string list and `params` an object, and calls `run({ nodeIds, params })` with defaults of `[]` and `{}`. That call is the only place `params` is asserted to match the tool's type.
+3. [`dispatch.ts`](src/main/dispatch.ts) looks the name up in the registry, rejects unknown names, blocks `write` and `history` operations in Dev Mode, checks that `nodeIds` is a string list and `params` an object, and calls `run({ nodeIds, params })` with defaults of `[]` and `{}`, recording each successful `write` as an undo step. That call is the only place `params` is asserted to match the tool's type.
 4. [`registry.ts`](src/main/registry.ts) maps the name to its access kind and handler: `get_variable_defs: { access: "read", run: getVariableDefs }`.
 5. [`variables/collections.ts`](src/main/variables/collections.ts) reads `figma.variables` and maps collections, modes and variables, with a FigJam fallback. [`variables/values.ts`](src/main/variables/values.ts) turns aliases and colors into plain JSON. Their tests sit beside them: [`collections.test.ts`](src/main/variables/collections.test.ts) and [`values.test.ts`](src/main/variables/values.test.ts).
 6. Whatever the handler returns becomes `data`; whatever it throws becomes `error`. `dispatch` wraps either in `{ type, requestId }`, `code.ts` posts it back to the UI, and `App.tsx` forwards it to the server.
@@ -39,6 +39,7 @@ Pick the folder for the concept being changed, not for the node receiving it.
 | `motion/`     | Animation styles, keyframe tracks and timelines                                        |
 | `imports/`    | Images, SVG and html-figma layer trees                                                 |
 | `session/`    | The user's selection and viewport; never changes the document                          |
+| `history/`    | Undo steps and saved versions                                                          |
 | `figma/`      | Plugin API helpers used by several domains: editor guards, node lookup, placement      |
 
 For example, setting a literal fill belongs in `appearance/fills.ts`, linking a named Paint Style in `styles/applyPaintStyle.ts`, and a future tool that binds a variable to a fill in `variables/` (say `variables/bindings.ts`), because the variable is what it changes.
@@ -63,8 +64,9 @@ Start with the server: the root guide's [Adding or changing a tool](../AGENTS.MD
 3. **Choose the access kind:**
    - `read` inspects the document and runs everywhere;
    - `session` changes only the selection or viewport and also runs in Dev Mode;
-   - `write` changes the document, so the dispatcher rejects it in Dev Mode before your handler runs.
-4. **Register it** in [`registry.ts`](src/main/registry.ts) under its domain's comment. A `write` or `session` tool also goes in `WRITE_TOOLS` or `SESSION_TOOLS` in [`registry.test.ts`](src/main/registry.test.ts), which checks the registry against the server's `toolInputSchemas` and the access kinds.
+   - `write` changes the document, so the dispatcher rejects it in Dev Mode before your handler runs and records it as one undo step afterwards;
+   - `history` undoes steps or saves versions: rejected in Dev Mode like `write`, but never an undo step itself.
+4. **Register it** in [`registry.ts`](src/main/registry.ts) under its domain's comment. A `write`, `session` or `history` tool also goes in `WRITE_TOOLS`, `SESSION_TOOLS` or `HISTORY_TOOLS` in [`registry.test.ts`](src/main/registry.test.ts), which checks the registry against the server's `toolInputSchemas` and the access kinds.
 5. **Add a colocated test** (`myTool.test.ts` next to `myTool.ts`) using `bun:test`. Test pure logic directly. For code that calls `figma`, install a fake with only the members it uses and remove it afterwards:
 
    ```ts

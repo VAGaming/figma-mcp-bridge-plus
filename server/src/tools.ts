@@ -1194,6 +1194,24 @@ export function registerTools(server: McpServer, node: Node, port: number): void
     }
   );
 
+  server.tool(
+    "undo",
+    "Take back your own latest changes in the file, newest first. Each successful write call is one step (calls that ran at the same moment can share one), so steps: 3 takes back your last three. Covers only changes made since the plugin was started. Figma keeps one undo list that also holds the user's edits, so this refuses when the user changed the file after you: then ask them to press Ctrl+Z, or put back the previous values that write tools return. Returns the tools whose calls were taken back. A warning in the result means it took back an edit of the user before noticing: tell them how to restore it before you change anything else. Not available in Dev Mode. When multiple files are connected, specify fileKey.",
+    toolInputSchemas.undo.shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> => {
+      return renderResponse(() => node.sendWithParams("undo", undefined, params, fileKey));
+    }
+  );
+
+  server.tool(
+    "save_version",
+    "Save a named version in the file's version history, so the user can go back to it from Figma's version history later. Use it before large or risky changes: unlike undo, a version is still there after the file is closed. Restoring a version is up to the user. Not available in Dev Mode. When multiple files are connected, specify fileKey.",
+    toolInputSchemas.save_version.shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> => {
+      return renderResponse(() => node.sendWithParams("save_version", undefined, params, fileKey));
+    }
+  );
+
   if (isRunScriptEnabled()) {
     server.tool(
       "run_script",

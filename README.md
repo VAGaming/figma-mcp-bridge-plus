@@ -1,7 +1,7 @@
 # Figma MCP Bridge
 
 > [!IMPORTANT]
-> This is a fork of [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge), based on its v0.0.32, with five more tools: `set_text_range_style`, `boolean_operation`, `detach_instance`, `list_components` and `bind_component_property`. The `npx @gethopp/figma-mcp-bridge` package and the published plugin do not include them: build this repo and use the [Local development](#local-development) setup instead. The development plugin is named **MCP Bridge LOCAL + Components** so it can't be confused with the published one.
+> This is a fork of [gethopp/figma-mcp-bridge](https://github.com/gethopp/figma-mcp-bridge), based on its v0.0.32, with seven more tools: `set_text_range_style`, `boolean_operation`, `detach_instance`, `list_components`, `bind_component_property`, `undo` and `save_version`. The `npx @gethopp/figma-mcp-bridge` package and the published plugin do not include them: build this repo and use the [Local development](#local-development) setup instead. The development plugin is named **MCP Bridge LOCAL + Components** so it can't be confused with the published one.
 
 [![Pairing with Hopp](https://gethopp.app/git/hopp-shield.svg?ref=hopp-repo)](https://gethopp.app)
 
@@ -11,6 +11,7 @@
   - [Inspect the document](#inspect-the-document)
   - [Selection and viewport](#selection-and-viewport)
   - [Pages, frames and nodes](#pages-frames-and-nodes)
+  - [Undo and versions](#undo-and-versions)
   - [Text](#text)
   - [Layout and arrangement](#layout-and-arrangement)
   - [Fills, strokes and effects](#fills-strokes-and-effects)
@@ -86,7 +87,7 @@ Tools are grouped by what they work on. Every tool accepts an optional `fileKey`
 The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a **Works in** line, following these rules:
 
 - **Read tools** inspect the document and work in every editor.
-- **Write tools** change the document. Dev Mode is read-only, so they return a clear error there, and the current user needs edit access to the file. Unless a group says otherwise, they work in Figma Design and FigJam.
+- **Write tools** change the document. Dev Mode is read-only, so they return a clear error there, and the current user needs edit access to the file. Unless a group says otherwise, they work in Figma Design and FigJam. Each successful request is its own undo step (see [Undo and versions](#undo-and-versions)).
 - **Selection and viewport tools** only change what the user sees, so they also work in Dev Mode.
 
 ### Inspect the document
@@ -145,6 +146,20 @@ The plugin runs in Figma Design, Dev Mode and FigJam. Each group starts with a *
 - `duplicate_nodes` and `duplicate_with_offset` place each copy right after its original in the same parent, so the offset is in that parent's coordinates. Layers inside an instance cannot be duplicated; duplicate the instance instead.
 - `boolean_operation` takes two or more `nodeIds` that share a parent (or an explicit `parentId`) and `operation` (`UNION`, `SUBTRACT`, `INTERSECT`, `EXCLUDE`). `SUBTRACT` cuts the upper layers out of the lowest one, going by their stacking order on the canvas rather than the order of the ids. As in Figma, the result takes the fill, stroke and effects of the top layer, or of the lowest one for `SUBTRACT`. The layers become children of the result and keep their IDs. It is unavailable in FigJam.
 - `delete_nodes` is intentionally gated behind `confirm: true`.
+
+### Undo and versions
+
+**Works in:** Figma Design and FigJam.
+
+| Tool           | Description                                                         |
+| -------------- | ------------------------------------------------------------------- |
+| `undo`         | Take back the latest changes made through these tools, newest first |
+| `save_version` | Save a named version in the file's version history                  |
+
+- Each successful request is its own undo step, so Ctrl+Z in Figma works too. Requests that run at the same moment can share a step, and a failed request adds none: anything it left behind goes with the next step. A few requests need more than one Ctrl+Z because Figma records a step in the middle of them (`add_component_property`, for example); `undo` still takes them back whole.
+- Figma keeps one undo list per file, and it includes the user's own edits. `undo` only takes back requests made since the plugin was started and after the user's last edit, up to `steps` of them (default 1), and refuses when it sees that the newest change is the user's. Figma reports edits late while its window is covered, so it can miss one: it then takes back that single edit, stops, and returns a `warning`, and Ctrl+Shift+Z restores it.
+- To recognize its own steps, the plugin keeps a hidden number in the file.
+- `save_version` waits a second before saving, because Figma can leave the latest changes out of a version. Versions are restored from Figma's own version history.
 
 ### Text
 
