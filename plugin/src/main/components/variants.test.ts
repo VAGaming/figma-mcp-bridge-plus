@@ -7,6 +7,8 @@ type FakeParent = {
   name?: string;
   children: FakeComponent[];
   insertChild(index: number, child: FakeComponent): void;
+  appendChild(child: FakeComponent): void;
+  loadAsync(): Promise<void>;
 };
 
 type FakeComponent = {
@@ -24,6 +26,7 @@ type FakeComponent = {
 };
 
 const container = (id: string, type: string): FakeParent => {
+  let loaded = type !== "PAGE";
   const parent: FakeParent = {
     id,
     type,
@@ -32,7 +35,16 @@ const container = (id: string, type: string): FakeParent => {
       parent.children.splice(index, 0, child);
       child.parent = parent;
     },
+    // Like Figma, this moves the child to the top, and a page has to be loaded first.
+    appendChild(child) {
+      if (!loaded) throw new Error("in appendChild: page is not loaded");
+      parent.children = [...parent.children.filter((other) => other !== child), child];
+    },
+    async loadAsync() {
+      loaded = true;
+    },
   };
+  nodes.set(id, parent);
   return parent;
 };
 
@@ -42,6 +54,7 @@ let removed: string[];
 let nextId: number;
 let failCombine: boolean;
 let combinedParents: (string | undefined)[];
+let combinedNames: string[];
 
 const parseVariantName = (name: string) =>
   Object.fromEntries(name.split(", ").map((pair) => pair.split("=")));
@@ -76,9 +89,15 @@ const component = (
   return node;
 };
 
-const combine = (variants: FakeComponent[], parent: { id: string }) => {
-  combinedParents = variants.map((variant) => variant.parent?.id);
+const layerIndex = (node: FakeComponent) =>
+  node.parent && "children" in node.parent ? node.parent.children.indexOf(node) : -1;
+
+const combine = (given: FakeComponent[], parent: { id: string }) => {
+  combinedParents = given.map((variant) => variant.parent?.id);
   if (failCombine) throw new Error("in combineAsVariants: failed");
+  // Like Figma, a set takes the components in layer order, whatever the order of the array.
+  const variants = [...given].sort((a, b) => layerIndex(a) - layerIndex(b));
+  combinedNames = variants.map((variant) => variant.name);
   const set = {
     id: `${nextId++}:0`,
     type: "COMPONENT_SET",
@@ -113,12 +132,13 @@ const combine = (variants: FakeComponent[], parent: { id: string }) => {
 };
 
 beforeEach(() => {
-  page = container("0:1", "PAGE");
   nodes = new Map();
+  page = container("0:1", "PAGE");
   removed = [];
   nextId = 100;
   failCombine = false;
   combinedParents = [];
+  combinedNames = [];
   Object.assign(globalThis, {
     figma: {
       editorType: "figma",
@@ -173,6 +193,13 @@ describe("create_variant_matrix", () => {
         { nodeName: "Type=Ghost, State=Hover", x: 130, y: 70 },
       ],
     });
+    // Figma also takes the order of each property's values from this, and never updates it.
+    expect(combinedNames).toEqual([
+      "Type=Primary, State=Default",
+      "Type=Ghost, State=Default",
+      "Type=Primary, State=Hover",
+      "Type=Ghost, State=Hover",
+    ]);
   });
 
   test("keeps the copies beside a base that lives in a section", async () => {
@@ -243,7 +270,7 @@ describe("create_variant_matrix", () => {
     await expect(
       createVariantMatrix({ nodeIds: ["1:1"], params: { axes: { Type: ["A", "B", "C"] } } })
     ).rejects.toThrow("in combineAsVariants: failed");
-    expect(removed).toEqual(["100:0", "101:0"]);
+    expect(removed.sort()).toEqual(["100:0", "101:0"]);
     expect(base.name).toBe("Button");
   });
 
@@ -274,6 +301,24 @@ test("combine_as_variants GRID defaults to one column per value of the first axi
       { x: 120, y: 20 },
       { x: 20, y: 60 },
       { x: 120, y: 60 },
+    ],
+  });
+});
+
+test("combine_as_variants keeps the order of nodeIds", async () => {
+  component("1:1", "Size=L");
+  component("1:2", "Size=S");
+  component("1:3", "Size=M");
+  const result = await combineAsVariants({
+    nodeIds: ["1:2", "1:3", "1:1"],
+    params: { gap: 0 },
+  });
+  expect(combinedNames).toEqual(["Size=S", "Size=M", "Size=L"]);
+  expect(result).toMatchObject({
+    variants: [
+      { nodeId: "1:2", x: 20 },
+      { nodeId: "1:3", x: 120 },
+      { nodeId: "1:1", x: 220 },
     ],
   });
 });

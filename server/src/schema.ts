@@ -2298,7 +2298,7 @@ export const toolInputSchemas = {
       .array(createFigmaNodeIdSchema())
       .min(2)
       .describe(
-        "Component node IDs to combine into one Component Set. Each must be a COMPONENT that is not already in a set (convert frames with create_component_from_node first). Names such as 'State=Default' / 'State=Hover' become the variant properties."
+        "Component node IDs to combine into one Component Set. If they share a parent, they appear in this order and the first becomes the default variant. Each must be a COMPONENT that is not already in a set (convert frames with create_component_from_node first). Names such as 'State=Default' / 'State=Hover' become the variant properties."
       ),
     parentId: createFigmaNodeIdSchema()
       .optional()

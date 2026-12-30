@@ -17,6 +17,17 @@ export const variantAxes = (set: ComponentSetNode): VariantAxes =>
       .map(([axis, definition]) => [axis, definition.variantOptions ?? []])
   );
 
+/**
+ * Figma lists a set's variants, and the values of their properties, in the layer order the
+ * components had when they were combined; it ignores the order of the array. Restacks each
+ * component within its own parent, so components sharing one combine in the order given.
+ */
+const restack = async (components: ComponentNode[]) => {
+  for (const component of components) {
+    if (component.parent) (await getParentNodeById(component.parent.id)).appendChild(component);
+  }
+};
+
 /** Spaces out the variants of `set` and sizes the set to wrap them. */
 const arrangeVariants = (
   set: ComponentSetNode,
@@ -72,6 +83,7 @@ export const combineAsVariants = async ({
     params.parentId !== undefined
       ? await getParentNodeById(params.parentId)
       : (components[0].parent ?? figma.currentPage);
+  await restack(components);
   const set = figma.combineAsVariants(components, parent);
   if (params.name !== undefined) {
     set.name = params.name;
@@ -175,11 +187,13 @@ export const createVariantMatrix = async ({
   try {
     // The base becomes the first variant; every other combination starts as a copy of it,
     // kept beside the base so Figma sizes the set from one coordinate space.
-    // placeAfterSource removes a copy it cannot place, so only placed copies are tracked.
+    // placeAfterSource removes a copy it cannot place, so only placed copies are tracked. Each
+    // lands right above the base and below the earlier ones, so unshift keeps the layer order,
+    // which Figma uses for the variants and their property values.
     combinations.slice(1).forEach(() => {
       const copy = base.clone();
       placeAfterSource(base, copy, toolName);
-      copies.push(copy);
+      copies.unshift(copy);
     });
     const variants = [base, ...copies];
     variants.forEach((variant, index) => {
